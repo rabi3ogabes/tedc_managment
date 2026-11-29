@@ -9,6 +9,7 @@ use App\Http\Resources\TrainingGroupResource;
 use App\Models\Program;
 use App\Models\TrainingGroup;
 use App\Services\Programs\GroupNamer;
+use App\Services\Programs\GroupPeople;
 use App\Services\TrainingGroupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,9 +20,13 @@ class TrainingGroupController extends Controller
 {
     public function __construct(private readonly TrainingGroupService $groups) {}
 
-    public function index(Program $program): JsonResponse
+    /** The programme's groups, each with its people (`people`): the supervisor, the trainers and the trainees, however each came to it. */
+    public function index(Request $request, Program $program): JsonResponse
     {
-        return response()->json(['data' => TrainingGroupResource::collection($program->groups()->with(['program', 'supervisor:id,name,name_ar', 'room', 'trainers.trainer'])->withCount('sessions')->get())]);
+        $groups = $program->groups()->with(['program', 'supervisor:id,name,name_ar,email', 'room', 'trainers.trainer'])->withCount('sessions')->get();
+        $people = app(GroupPeople::class)->of($program, $groups);
+
+        return response()->json(['data' => $groups->map(fn (TrainingGroup $g) => (new TrainingGroupResource($g))->resolve($request) + ['people' => $people[$g->id]])->values()]);
     }
 
     /** Names for the groups of a programme (also one not saved yet) from its audience: «معلمون 1»، «منسقات 2»، «قادة 3». */

@@ -2,6 +2,10 @@
 export const structureAr = {
   groups: {
     trainees: { title: 'المتدربون', add: 'إضافة متدربين', none: 'لا متدربين في هذه المجموعة بعد.' },
+    people: { supervisor: 'المشرف', ofGroup: 'مشرف المجموعة', coordinator: 'منسّق البرنامج', coordinatorHint: 'ينوب عن مشرف المجموعة إلى أن يُعيَّن لها مشرف من «سابر+».', noSupervisor: 'لم يُعيَّن مشرف لهذه المجموعة بعد.', noSupervisorHint: 'يُعيَّن مشرف المجموعة من «سابر+»، أو يُختار منسّق للبرنامج في نموذجه.',
+      noTrainers: 'لا مدربين لهذه المجموعة بعد.', noTrainersHint: 'رشّح مدرباً للمجموعة، أو أضف مدرباً للبرنامج كله من «إدارة المتدربين والمدربين والحقائب».', ofProgramme: 'مدرب البرنامج', ofProgrammeHint: 'مدرب للبرنامج كله، فيشمل كل مجموعاته.',
+      assignment: { approved: 'معتمد للمجموعة', proposed: 'مرشح للمجموعة', rejected: 'رُفض ترشيحه' }, sessions: 'جلسات المجموعة: {{n}}', sessionsHint: 'أُسندت إليه جلسات في جدول المجموعة.', external: 'مدرب خارجي', noAccount: 'بلا حساب', noAccountHint: 'لا حساب له على المنصة، فلن يرى المجموعة في تطبيقه.', decide: 'اعتماد أو رفض',
+      waiting: 'بانتظار القرار: {{n}}', gone: 'خرجوا من المجموعة (انسحاب أو إلغاء أو رفض): {{n}}.', showGone: 'إظهارهم', hideGone: 'إخفاؤهم', showAll: 'عرض الكل ({{n}})', showLess: 'عرض أقل', loading: 'نُحضر المتدربين…', failed: 'تعذّر إحضار المتدربين.', retry: 'إعادة المحاولة' },
     tab: 'المجموعات', title: 'المجموعات التدريبية', hint: 'كل مجموعة لها مواعيدها ومقاعدها ومشرفها ومدربوها وحالتها.', new: 'مجموعة جديدة', empty: 'لا توجد مجموعات بعد.', seats: 'مقعد', sessions: 'جلسة',
     clone: 'نسخ', publish: 'نشر', unpublish: 'إلغاء النشر', changeStatus: 'تغيير الحالة', delete: 'حذف', confirmDelete: 'حذف المجموعة «{{name}}»؟', saved: 'تم الحفظ', deleted: 'تم الحذف',
     start: 'البداية', end: 'النهاية', capacity: 'السعة', mode: 'نمط التقديم', modes: { in_person: 'حضوري', online: 'عن بُعد', blended: 'مدمج', self_paced: 'ذاتي' },
@@ -90,6 +94,10 @@ export const structureAr = {
 export const structureEn: typeof structureAr = {
   groups: {
     trainees: { title: 'Trainees', add: 'Add trainees', none: 'No trainees in this group yet.' },
+    people: { supervisor: 'Supervisor', ofGroup: 'Supervisor of the group', coordinator: 'Programme coordinator', coordinatorHint: 'Stands in until the group is given a supervisor of its own in SABER+.', noSupervisor: 'This group has no supervisor yet.', noSupervisorHint: 'A group’s supervisor is chosen in SABER+, or a coordinator is chosen on the programme form.',
+      noTrainers: 'This group has no trainers yet.', noTrainersHint: 'Propose a trainer for the group, or add a trainer of the whole programme from “Manage trainees, trainers and kits”.', ofProgramme: 'Programme trainer', ofProgrammeHint: 'A trainer of the whole programme, so of every group of it.',
+      assignment: { approved: 'Approved for the group', proposed: 'Proposed for the group', rejected: 'Proposal turned down' }, sessions: 'Sessions of the group: {{n}}', sessionsHint: 'Given sessions on the group’s timetable.', external: 'External trainer', noAccount: 'No account', noAccountHint: 'Has no account on the platform, so will not see the group in the app.', decide: 'Approve or reject',
+      waiting: 'Waiting for a decision: {{n}}', gone: 'Left the group (withdrawn, cancelled or rejected): {{n}}.', showGone: 'Show them', hideGone: 'Hide them', showAll: 'Show all ({{n}})', showLess: 'Show fewer', loading: 'Getting the trainees…', failed: 'The trainees could not be fetched.', retry: 'Try again' },
     tab: 'Groups', title: 'Training groups', hint: 'Each group has its own dates, seats, supervisor, trainers and status.', new: 'New group', empty: 'No groups yet.', seats: 'seats', sessions: 'sessions',
     clone: 'Clone', publish: 'Publish', unpublish: 'Unpublish', changeStatus: 'Change status', delete: 'Delete', confirmDelete: 'Delete group “{{name}}”?', saved: 'Saved', deleted: 'Deleted',
     start: 'Start', end: 'End', capacity: 'Capacity', mode: 'Delivery', modes: { in_person: 'In person', online: 'Online', blended: 'Blended', self_paced: 'Self-paced' },
