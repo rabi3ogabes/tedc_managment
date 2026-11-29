@@ -149,6 +149,35 @@ the session is the person's own to run (`SessionController::authorizeTrainer`). 
 - The decisions are in `Workspace` (`lib/features/workspace/workspace.dart`), tested with the screens in
   `test/workspace_test.dart`; the server's in `MyDutiesTest` and `SessionSheetTest`.
 
+### The three layouts, and who decides them (since 2026-11-29)
+
+The app is laid out by **the role the person is working in**: «متدرب» (the trainee's home and tabs), «مشرف» and «مدرب» (the
+tabs above). Somebody who holds two of them changes with one press both ways. A trainer from outside the Ministry has an account
+and the trainer's app, and no trainee's side: the card to it is shown only to somebody who holds the trainee's role.
+
+**The trainee's home** is in the same hand as the other two (`lib/features/home/trainee_cards.dart`, decisions in `TraineeHome`):
+
+- **`scan`** — `TraineeNowCard`: the session happening now (or about to start) with **«سجّل حضوري»** and the trainee's own code,
+  or, on a day with none, **the next session** (nothing to scan yet). Beside it: «موقع القاعة» (the guide inside the centre),
+  **«الموقع على الخريطة»** and **«الاتجاهات»** (the phone's maps app, from where the person is to the room).
+- **`shortcuts`** — `TraineeShortcuts`: «رمز حضوري», «تدريبي», «الشهادات», «دليل المركز».
+- **`programs`** — `ProgrammeSlider`: the programmes they are registered in **as slides**, one to a slide, swiped sideways. A
+  slide names how the programme is delivered, **who trains it**, its hours, which day comes next («اليوم 3 من 5»), what the
+  trainee attended so far, and **its days still to come** (the day, the hour and the room) when it has more than one.
+  `/me/home` → `upcoming_programs[]` adds `days`, `days_total`, `days_done`, `attended`, `hours` and `trainers` for it.
+- The trainee's programme page names **who trains it** (`/me/registrations/{id}` → `trainers`).
+
+**«الموقع على الخريطة» / «الاتجاهات»** (`MapsLinks`) are offered wherever a session is shown with its room, to all three: the
+position is the room's own coordinates when it is somewhere else, and the centre's when the room stands on the centre's plans
+(`WayData.coords`). The address carries only the destination; the maps app starts from the phone's own position.
+
+**All of it is managed from the dashboard**: Settings → Brand Identity Studio → «شاشة التطبيق الرئيسية لكل دور». Each role has
+its cards, switched on or off and put in order (`AppHomeLayout`). The trainee's are `scan`, `shortcuts`, `programs`, `hours`,
+`todo`, `stats`, `needs`, `dashboard`, `sessions`, `recommended`. A supervisor's and a trainer's are `now`, `numbers`, `today`,
+`running`, `upcoming`, `actions`, `dashboard`, `switch`: `/me/app-home` sends them (`layout: 2`) and `workspaceHomeBody` draws
+them in that order. A view an administrator saved before these cards existed gets them first, as they are by default. A card
+with nothing to show takes no space, whatever its switch says.
+
 ## «برامج اليوم» — the day, for whoever runs the centre
 
 `App\Services\TodayBoard` reads the sessions of today (not cancelled, of programmes that are not cancelled or archived) in the

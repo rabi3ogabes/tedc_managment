@@ -27,6 +27,8 @@ class AppHomeController extends Controller
 
         return response()->json(['data' => [
             'role' => $slug,
+            // The cards of a supervisor's and a trainer's own home are in `sections` from this version of the list on.
+            'layout' => 2,
             'greeting_name' => $user->displayName(),
             'identity' => Nationalities::identity($user),
             'sections' => $cards,

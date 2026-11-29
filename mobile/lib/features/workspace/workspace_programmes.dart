@@ -405,7 +405,11 @@ class ProgrammeHead extends StatelessWidget {
         fact(Icons.event_outlined, [groupDates(group, fmt), if (starts != null) fmt.time(starts)].join(' · ')),
         fact(Icons.meeting_room_outlined, groupPlace(group, s)),
         if (hours > 0) fact(Icons.schedule, '${hoursLabel(s, hours)} · ${s.count('work.sessionsCount', sessions.length)}'),
-        if (next != null) RoomWay(slot: (group: group, session: next), onDark: true, padding: const EdgeInsets.only(top: 12)),
+        if (next != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [RoomWay(slot: (group: group, session: next), onDark: true), MapsLinks.ofSlot(slot: (group: group, session: next), onDark: true)]),
+          ),
       ]),
     );
   }

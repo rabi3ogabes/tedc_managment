@@ -30,6 +30,16 @@ abstract final class Workspace {
   /// A training kit as its trainer reads about it: what it is for and what it holds.
   static String kitPath(String kitId, [String programId = '']) => '/me/teaching/kits/$kitId${programId.isEmpty ? '' : '?program=$programId'}';
 
+  /// The cards of a supervisor's and a trainer's home, in the order they have before the administrator moves them.
+  static const defaultHome = ['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'];
+
+  /// The cards to draw from the answer of `/me/app-home`: the administrator's list when the server sends one made for
+  /// this home (`layout` 2), else the default (an older server names only the cards of the earlier home).
+  static List<String> homeSections(Json home) {
+    if (home.number('layout') < 2) return defaultHome;
+    return [for (final e in (home['sections'] as List? ?? const [])) e.toString()];
+  }
+
   /// Every session of every group, each with its group.
   static List<Slot> slots(List<Json> groups) => [
         for (final g in groups)

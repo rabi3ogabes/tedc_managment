@@ -82,6 +82,9 @@ class MyTrainingController extends MeController
         return response()->json(['data' => (new RegistrationResource($registration))->resolve() + [
             'sessions' => SessionResource::collection($registration->program->sessions)->resolve(),
             'attendance' => $registration->attendance->map->only(['program_session_id', 'status', 'check_in_at', 'check_out_at', 'minutes_attended']),
+            // Who trains the programme: its trainers, and whoever was given one of its sessions.
+            'trainers' => $registration->program->trainers()->get()->merge($registration->program->sessions->map->trainer->filter())->unique('id')
+                ->map(fn ($t) => ['name' => $t->translate('name'), 'title' => $t->translate('title')])->filter(fn ($t) => $t['name'])->values()->all(),
             'evaluation_submitted' => $registration->evaluation !== null,
             'survey_open' => $registration->program->surveyIsOpen(),
             'survey_opens_at' => $registration->program->survey_mode === 'auto' && ! $registration->program->survey_opened_at ? app(ProgramSurvey::class)->autoOpensAt($registration->program)?->toIso8601String() : null,

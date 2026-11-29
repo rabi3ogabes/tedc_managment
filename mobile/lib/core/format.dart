@@ -20,6 +20,9 @@ class Fmt {
   /// The day and the month, without the year: a date close enough that its year goes without saying.
   String dayMonth(DateTime? d) => d == null ? '—' : _latin(DateFormat.MMMd(_intl)).format(d);
 
+  /// The weekday with the day and the month: «الأحد، 30 نوفمبر».
+  String weekdayShort(DateTime? d) => d == null ? '—' : _latin(DateFormat.MMMEd(_intl)).format(d);
+
   String dateTime(DateTime? d) => d == null ? '—' : _latin(DateFormat.MMMd(_intl).add_jm()).format(d);
 
   String time(DateTime? d) => d == null ? '—' : _latin(DateFormat.jm(_intl)).format(d);

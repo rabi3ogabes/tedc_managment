@@ -15,8 +15,8 @@ import '../needs/needs_survey_screen.dart';
 import '../reports/dashboard_section.dart';
 import '../wayfinding/classroom_sheet.dart';
 import 'top_cards.dart';
+import 'trainee_cards.dart';
 import '../workspace/workspace_home.dart';
-import 'upcoming_programs.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -48,6 +48,9 @@ class HomeScreen extends ConsumerWidget {
                 ? d.list('upcoming_sessions')
                 : [if (d.obj('next_session') != null) d.obj('next_session')!];
             final recommended = d.list('recommended');
+            final sections = AppStyle.home ?? ref.watch(brandProvider).homeSections;
+            // The session the home leads with (the «scan» card) is not listed again under «الجلسات القادمة».
+            final listed = sections.contains('scan') ? TraineeHome.rest(upcoming, TraineeHome.lead(current, d.obj('next_session'))) : upcoming;
 
             return CustomScrollView(slivers: [
               SliverToBoxAdapter(child: HomeHeader(name: d.str('greeting_name'), identity: d.obj('identity') ?? const {})),
@@ -58,7 +61,7 @@ class HomeScreen extends ConsumerWidget {
                   // A supervisor or a trainer looking at their own training has the way back to their work on top.
                   const BackToWork(),
                   // The cards, in the order the administrator chose (Settings → App home); each one skips itself when it has nothing to show.
-                  for (final key in AppStyle.home ?? ref.watch(brandProvider).homeSections) ..._card(key, context, ref, d: d, stats: stats, current: current, upcoming: upcoming, recommended: recommended, fmt: fmt),
+                  for (final key in sections) ..._card(key, context, ref, d: d, stats: stats, current: current, upcoming: listed, recommended: recommended, fmt: fmt),
                 ]),
               ),
             ]);
@@ -90,12 +93,15 @@ List<Widget> _card(String key, BuildContext context, WidgetRef ref, {required Js
         gap,
       ];
     case 'scan':
-      // Check-in only exists for the session happening now (or about to start), never as a permanent button.
-      return current == null ? const [] : [_ScanCard(program: current.str('program'), live: current.flag('live'), onTap: () => context.push(current.flag('biometric_required') ? '/scan?biometric=1' : '/scan')), gap];
+      // The session of now leads the home with its check-in; with none, the next one leads it (and has nothing to scan yet).
+      final lead = TraineeHome.lead(current, d.obj('next_session'));
+      return lead == null ? const [] : [TraineeNowCard(session: lead, current: current != null), gap];
+    case 'shortcuts':
+      return const [TraineeShortcuts(), gap];
     case 'needs':
       return const [PendingNeedsBanner()];
     case 'programs':
-      return [UpcomingProgramsSlider(items: d.list('upcoming_programs')), gap];
+      return d.list('upcoming_programs').isEmpty ? const [] : [ProgrammeSlider(items: d.list('upcoming_programs')), gap];
     case 'dashboard':
       return const [DashboardSection()];
     case 'sessions':
@@ -273,42 +279,6 @@ class IdentityRow extends StatelessWidget {
           ]),
         ),
       ]),
-    );
-  }
-}
-
-class _ScanCard extends StatelessWidget {
-  const _ScanCard({required this.onTap, this.program = '', this.live = false});
-
-  final VoidCallback onTap;
-  final String program;
-  final bool live;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.s;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Ink(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(gradient: AppColors.goldGradient, borderRadius: BorderRadius.circular(22)),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: AppColors.navy900, borderRadius: BorderRadius.circular(16)),
-            child: Icon(Icons.qr_code_scanner, color: AppColors.gold300, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.t('home.scan'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.navy950)),
-              Text(program.isNotEmpty ? program : s.t('home.scanHint'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.navy800, fontSize: 12.5)),
-            ]),
-          ),
-          Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.navy900),
-        ]),
-      ),
     );
   }
 }

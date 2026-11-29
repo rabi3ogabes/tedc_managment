@@ -128,6 +128,15 @@ class WayData {
     return out;
   }();
 
+  /// Where a session's room is on the globe, for the maps app: the room's own coordinates when it is somewhere else, the
+  /// centre's when the room stands on the centre's plans. Null when neither is known.
+  ({double lat, double lng})? coords(String roomId, String placeId) {
+    final room = roomId.isEmpty ? null : rooms.where((r) => r.id == roomId).firstOrNull;
+    if (room?.latitude != null && room?.longitude != null) return (lat: room!.latitude!, lng: room.longitude!);
+    final here = (roomId.isEmpty ? null : destination('room:$roomId')) ?? (placeId.isEmpty ? null : destination(placeId));
+    return here?.target != null && centreLat != null && centreLng != null ? (lat: centreLat!, lng: centreLng!) : null;
+  }
+
   /// By its key, or by a place id (`f-room-14` finds «القاعة 14» when that room stands there under its own name).
   Destination? destination(String? key) => key == null ? null : destinations.where((d) => d.key == key).firstOrNull ?? destinations.where((d) => d.place?.id == key).firstOrNull;
 
@@ -197,6 +206,9 @@ double gpsDistance(double lat1, double lng1, double lat2, double lng2) {
   final x = math.pow(math.sin(dLat / 2), 2) + math.cos(lat1 * rad) * math.cos(lat2 * rad) * math.pow(math.sin(dLng / 2), 2);
   return 2 * r * math.asin(math.sqrt(x));
 }
+
+/// A point in the phone's maps app (Google Maps where it is installed): the place itself, with a pin.
+Uri placeUri(double lat, double lng) => Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
 
 /// Directions in the phone's maps app, to a point (only the destination is in the address).
 Uri directionsUri(double lat, double lng) => Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving');

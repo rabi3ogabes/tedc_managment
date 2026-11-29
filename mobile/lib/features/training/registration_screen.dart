@@ -77,6 +77,23 @@ class RegistrationScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            if (r.list('trainers').isNotEmpty) ...[
+              SectionTitle(s.t('duties.trainers')),
+              Card(
+                key: const ValueKey('programme-trainers'),
+                child: Column(children: [
+                  for (final (i, t) in r.list('trainers').indexed) ...[
+                    if (i > 0) Divider(height: 1, color: AppColors.navy100),
+                    ListTile(
+                      dense: true,
+                      leading: CircleAvatar(radius: 18, backgroundColor: AppColors.navy100, child: Icon(Icons.co_present_outlined, size: 18, color: AppColors.navy900)),
+                      title: Text(t.str('name'), style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy900)),
+                      subtitle: t.str('title').isEmpty ? null : Text(t.str('title'), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    ),
+                  ],
+                ]),
+              ),
+            ],
             SectionTitle(s.t('programs.sessions')),
             for (final session in r.list('sessions'))
               Card(
