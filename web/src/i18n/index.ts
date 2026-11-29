@@ -20,6 +20,7 @@ import { hlpAr, hlpEn } from './help'
 import { prvAr, prvEn } from './privacy'
 import { socAr, socEn } from './social'
 import { structureAr, structureEn } from './structure'
+import { panelAr, panelEn } from './programPanel'
 import { opsAr, opsEn } from './ops'
 import { kitsAr, kitsEn } from './kits'
 import { mgmtAr, mgmtEn } from './management'
@@ -59,7 +60,7 @@ export function applyDocumentLocale(locale: Locale) {
 }
 
 i18n.use(initReactI18next).init({
-  resources: { ar: { translation: { ...ar, surveys: surveysAr, plc: plcAr, saber: saberAr, ss: ssAr, mgmt: mgmtAr, kits: kitsAr, studio: studioAr, course: courseAr, learn: courseAr.learn, ...opsAr, ...accessAr, ...structureAr, ...assessAr, ...passAr, ...evalAr, ...careerAr, ...contentAr, ...commAr, ...reportsAr, ...idnAr, ...socAr, ...aiAr, ...payAr, ...prvAr, ...hlpAr, ...apaAr, ...cmpAr, ...ltiAr, ...m365Ar, ...minAr, ...teachAr, ...dutiesAr, ...tourAr, ...trnAr, ...datasetAr, ...liveTAr, ...progDayAr, ...charterAr } }, en: { translation: { ...en, surveys: surveysEn, plc: plcEn, saber: saberEn, ss: ssEn, mgmt: mgmtEn, kits: kitsEn, studio: studioEn, course: courseEn, learn: courseEn.learn, ...opsEn, ...accessEn, ...structureEn, ...assessEn, ...passEn, ...evalEn, ...careerEn, ...contentEn, ...commEn, ...reportsEn, ...idnEn, ...socEn, ...aiEn, ...payEn, ...prvEn, ...hlpEn, ...apaEn, ...cmpEn, ...ltiEn, ...m365En, ...minEn, ...teachEn, ...dutiesEn, ...tourEn, ...trnEn, ...datasetEn, ...liveTEn, ...progDayEn, ...charterEn } } },
+  resources: { ar: { translation: { ...ar, surveys: surveysAr, plc: plcAr, saber: saberAr, ss: ssAr, mgmt: mgmtAr, kits: kitsAr, studio: studioAr, course: courseAr, learn: courseAr.learn, ...opsAr, ...accessAr, ...structureAr, ...assessAr, ...passAr, ...evalAr, ...careerAr, ...contentAr, ...commAr, ...reportsAr, ...idnAr, ...socAr, ...aiAr, ...payAr, ...prvAr, ...hlpAr, ...apaAr, ...cmpAr, ...ltiAr, ...m365Ar, ...minAr, ...teachAr, ...dutiesAr, ...tourAr, ...trnAr, ...datasetAr, ...liveTAr, ...progDayAr, ...charterAr, ...panelAr } }, en: { translation: { ...en, surveys: surveysEn, plc: plcEn, saber: saberEn, ss: ssEn, mgmt: mgmtEn, kits: kitsEn, studio: studioEn, course: courseEn, learn: courseEn.learn, ...opsEn, ...accessEn, ...structureEn, ...assessEn, ...passEn, ...evalEn, ...careerEn, ...contentEn, ...commEn, ...reportsEn, ...idnEn, ...socEn, ...aiEn, ...payEn, ...prvEn, ...hlpEn, ...apaEn, ...cmpEn, ...ltiEn, ...m365En, ...minEn, ...teachEn, ...dutiesEn, ...tourEn, ...trnEn, ...datasetEn, ...liveTEn, ...progDayEn, ...charterEn, ...panelEn } } },
   lng: initialLocale,
   fallbackLng: 'ar',
   interpolation: { escapeValue: false },

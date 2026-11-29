@@ -10,6 +10,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\Account\HrProfileRouting;
 use App\Services\PassportService;
+use App\Support\ArabicSearch;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class EmployeeController extends Controller
             ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => $w->whereLike('employee_no', "%{$term}%")
                 ->orWhereHas('numbers', fn ($n) => $n->whereLike('employee_no', "%{$term}%"))
                 ->when(preg_match('/^\d{11}$/', trim((string) $term)) === 1, fn ($x) => $x->orWhere('national_id_hash', Employee::nationalIdHash(trim((string) $term))))
-                ->unless(ctype_digit(trim((string) $term)), fn ($x) => $x->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$term}%")->orWhereLike('name_ar', "%{$term}%")->orWhereLike('email', "%{$term}%")))))
+                ->unless(ctype_digit(trim((string) $term)), fn ($x) => $x->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], (string) $term)->orWhereLike('email', "%{$term}%")))))
             ->orderBy('employee_no')
             ->paginate($this->perPage($request, 25));
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\School;
+use App\Support\ArabicSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class SchoolTrainingController extends Controller
             ->when($request->query('job_title_id'), fn ($q, $id) => $q->where('job_title_id', $id))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('status', 'inactive'), fn ($q) => $q->where('status', '!=', 'inactive'))
             ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => $w->whereLike('employee_no', "%{$term}%")
-                ->unless(ctype_digit(trim((string) $term)), fn ($x) => $x->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$term}%")->orWhereLike('name_ar', "%{$term}%")))))
+                ->unless(ctype_digit(trim((string) $term)), fn ($x) => $x->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], (string) $term)))))
             ->when($request->query('sort') === 'hours', fn ($q) => $q->orderByDesc('hours_total'), fn ($q) => $q->orderBy('employee_no'))
             ->paginate($this->perPage($request, 25));
 

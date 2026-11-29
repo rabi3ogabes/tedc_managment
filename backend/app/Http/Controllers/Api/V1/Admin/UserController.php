@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,7 +21,7 @@ class UserController extends Controller
     {
         return response()->json(User::with('roles:id,slug,name_ar,name_en')
             ->when($request->query('role'), fn ($q, $r) => $q->whereHas('roles', fn ($w) => $w->where('slug', $r)))
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name', "%{$t}%")->orWhereLike('name_ar', "%{$t}%")->orWhereLike('email', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => ArabicSearch::where($w, ['name', 'name_ar'], (string) $t)->orWhereLike('email', "%{$t}%")))
             ->orderBy('name')
             ->paginate($this->perPage($request, 25)));
     }

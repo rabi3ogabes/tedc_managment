@@ -1,9 +1,9 @@
 import clsx from 'clsx'
 import { keepPreviousData } from '@tanstack/react-query'
-import { Building2, CalendarSearch, Clock, DoorOpen, Layers, LayoutGrid, LightbulbOff, MonitorPlay, Plus, Search, Wand2, X } from 'lucide-react'
+import { Building2, CalendarSearch, Clock, DoorOpen, Layers, LayoutGrid, LightbulbOff, MonitorPlay, Plus, Search, UsersRound, Wand2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Card, PageHeader, Progress, StatusBadge } from '@/components/ui'
 import { DataView, type Column } from '@/components/ui/DataView'
 import { useGet } from '@/hooks/useApi'
@@ -15,6 +15,7 @@ import DayRow from './programs/DayRow'
 import { nearestLit, readTypedDate, type DayCell, type DayWindow } from './programs/days'
 import { fullDay, noon, programsText, ROW, type Anchor } from './programs/dayText'
 import { useDebounced } from './notifications/shared'
+import ProgramPanel from './program/panel/ProgramPanel'
 import { Pager } from './shared'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -31,6 +32,18 @@ export default function ProgramsAdmin() {
   // The day of training on show lives in the address (?on=2026-11-16): a link to «the programmes of Monday» can be shared, and Back works.
   const on = ISO_DAY.test(params.get('on') ?? '') ? params.get('on') : null
   const [anchor, setAnchor] = useState<Anchor>(() => ({ around: on ?? today, ...ROW }))
+  // The programme whose side panel is open lives in the address too (?panel=…): Back closes the panel, and the link opens it for a colleague.
+  const navigate = useNavigate()
+  const location = useLocation()
+  const canPanel = can('programs.view') || can('programs.manage')
+  const panelId = canPanel ? params.get('panel') : null
+  const panelSearch = (id: string) => { const next = new URLSearchParams(params); next.set('panel', id); return `?${next.toString()}` }
+  const openPanel = (id: string) => navigate({ search: panelSearch(id) }, { state: { panel: true } })
+  const closePanel = () => {
+    // Opened from this list: closing is going back. Opened from a link: there is nothing behind it, so the address is put right in place.
+    if ((location.state as { panel?: boolean } | null)?.panel) navigate(-1)
+    else setParams((p) => { const next = new URLSearchParams(p); next.delete('panel'); return next }, { replace: true })
+  }
 
   // A date typed in the search box is a date, not a programme name: it is never sent as search text.
   const typed = readTypedDate(q, today)
@@ -61,7 +74,9 @@ export default function ProgramsAdmin() {
 
   const columns: Column<Program>[] = [
     { key: 'code', header: t('admin.programs.code'), role: 'media', cell: (p) => <span className="inline-block rounded-lg bg-navy-900 px-2 py-1 font-mono text-[11px] font-bold text-gold-300" dir="ltr">{p.code}</span> },
-    { key: 'title', header: t('programs.title'), role: 'title', cell: (p) => <Link to={`/admin/programs/${p.id}`} className="font-bold text-navy-900 hover:text-link">{p.title}</Link> },
+    { key: 'title', header: t('programs.title'), role: 'title', cell: (p) => canPanel
+      ? <Link to={{ search: panelSearch(p.id) }} state={{ panel: true }} title={t('pp.openFor', { title: p.title })} className="font-bold text-navy-900 hover:text-link">{p.title}</Link>
+      : <Link to={`/admin/programs/${p.id}`} className="font-bold text-navy-900 hover:text-link">{p.title}</Link> },
     { key: 'meta', header: t('programs.mode'), role: 'subtitle', cell: (p) => <span className="text-xs text-slate-400">{t(`modes.${p.delivery_mode}`)} · {fmt.number(p.total_hours)} {t('common.hours')}</span> },
     // With a day chosen the list is that day's agenda: when each programme meets, and where.
     ...(on ? [{ key: 'day', header: t('progDay.column'), cell: (p: Program) => <DaySessions program={p} /> } satisfies Column<Program>] : []),
@@ -69,7 +84,19 @@ export default function ProgramsAdmin() {
     { key: 'start', header: t('programs.startsOn'), className: 'whitespace-nowrap', cell: (p) => fmt.date(p.start_date, { day: 'numeric', month: 'short', year: 'numeric' }) },
     { key: 'capacity', header: t('programs.capacity'), cell: (p) => <div className="w-32"><div className="mb-1 text-xs text-slate-500">{fmt.number(p.seats_taken ?? 0)} / {fmt.number(p.capacity)}</div><Progress value={((p.seats_taken ?? 0) / p.capacity) * 100} /></div> },
     { key: 'status', header: t('common.status'), role: 'badge', cell: (p) => <StatusBadge status={p.status} /> },
-    { key: 'open', header: '', role: 'actions', hideInTable: true, cell: (p) => <Button size="sm" variant="outline" to={`/admin/programs/${p.id}`}>{t('common.details')}</Button> },
+    { key: 'open', header: '', role: 'actions', hideInTable: true, cell: (p) => (
+      <span className="flex flex-wrap items-center gap-2">
+        {canPanel && <Button size="sm" variant="primary" icon={<UsersRound className="size-4" />} onClick={() => openPanel(p.id)}>{t('pp.openShort')}</Button>}
+        <Button size="sm" variant="outline" to={`/admin/programs/${p.id}`}>{t('common.details')}</Button>
+      </span>
+    ) },
+    // In a table the row itself opens the panel; the two ways in stay within reach, small.
+    { key: 'openRow', header: '', role: 'actions', hideInCards: true, className: 'whitespace-nowrap', cell: (p) => (
+      <span className="flex items-center justify-end gap-1.5">
+        {canPanel && <button type="button" onClick={() => openPanel(p.id)} aria-label={t('pp.openFor', { title: p.title })} title={t('pp.openShort')} className="grid size-9 place-items-center rounded-full bg-navy-900 text-white transition hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"><UsersRound className="size-4" /></button>}
+        <Button size="sm" variant="outline" to={`/admin/programs/${p.id}`}>{t('common.details')}</Button>
+      </span>
+    ) },
   ]
 
   // The rows of another day or another filter are never shown under the new heading: while the answer is on its way the list waits.
@@ -136,9 +163,11 @@ export default function ProgramsAdmin() {
         )}
 
         {dark && on ? <DarkDay on={on} win={win} off={!!cell?.off} filtered={!!(term || status || type)} onPick={pick} />
-          : <DataView id="admin.programs" rows={waitingRows ? undefined : data?.data} total={waitingRows ? undefined : data?.meta?.total} loading={waitingRows} columns={columns} rowKey={(p) => p.id} defaultMode="cards" />}
+          : <DataView id="admin.programs" rows={waitingRows ? undefined : data?.data} total={waitingRows ? undefined : data?.meta?.total} loading={waitingRows} columns={columns} rowKey={(p) => p.id} defaultMode="cards"
+            onRowClick={canPanel ? (p) => openPanel(p.id) : undefined} isSelected={(p) => p.id === panelId} />}
         {!waitingRows && <Pager page={page} last={data?.meta?.last_page} onChange={setPage} />}
       </Card>
+      <ProgramPanel key={panelId ?? 'closed'} programId={panelId} onClose={closePanel} />
     </>
   )
 }

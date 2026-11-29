@@ -9,6 +9,7 @@ use App\Models\ProgramInstrument;
 use App\Models\TrainingKit;
 use App\Models\User;
 use App\Services\EvaluationService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -105,6 +106,26 @@ class ProgramInstruments
         // The trainer's self-reflection goes to the programme's trainers when their group completes (EvaluationService::assignForGroup).
         $this->put($program, 'trainer_reflection', $on('trainer_reflection'), $by, ['form_id' => $this->evaluations->defaultFor('trainer_reflection')->id]);
 
+        $this->tests($program, $kits, $on, $by);
+        AuditLog::create(['user_id' => $by->id, 'action' => 'program_instruments_generated', 'auditable_type' => Program::class, 'auditable_id' => $program->id, 'new_values' => ['kits' => $kits->pluck('code')->all(), 'options' => array_intersect_key($options, array_flip(ProgramInstrument::KINDS))]]);
+
+        return $this->overview($program->refresh());
+    }
+
+    /**
+     * The pre-test and the post-test follow the kits the programme has now: a kit added from the programme's side panel
+     * that carries assessment tools gets its draft test, as it would from the programme form. The surveys, and every
+     * switch the programme already has, stay as they are.
+     */
+    public function refreshTests(Program $program, User $by): void
+    {
+        $program->loadMissing('sessions');
+        $this->tests($program, $program->kits()->with('files:id,kit_id,name,category,kind')->get(), fn (string $kind) => $this->enabled($program, $kind), $by);
+    }
+
+    /** @param  Collection<int, TrainingKit>  $kits  @param  callable(string): bool  $on */
+    private function tests(Program $program, Collection $kits, callable $on, User $by): void
+    {
         foreach (['pre_test' => 'pre', 'post_test' => 'post'] as $kind => $which) {
             $source = $kits->first(fn (TrainingKit $k) => $this->testsOf($k)[$which] !== []);
             $existing = Assessment::where('program_id', $program->id)->where('kind', $kind)->orderBy('created_at')->first();
@@ -114,9 +135,6 @@ class ProgramInstruments
             }
             $this->put($program, $kind, $on($kind), $by, ['assessment_id' => $assessment?->id, 'source_kit_id' => $source?->id, 'meta' => ['kit_files' => $source ? $this->testsOf($source)[$which] : []]]);
         }
-        AuditLog::create(['user_id' => $by->id, 'action' => 'program_instruments_generated', 'auditable_type' => Program::class, 'auditable_id' => $program->id, 'new_values' => ['kits' => $kits->pluck('code')->all(), 'options' => array_intersect_key($options, array_flip(ProgramInstrument::KINDS))]]);
-
-        return $this->overview($program->refresh());
     }
 
     /** @return array{kits: list<array>, instruments: list<array>} what the programme page and the form show */
