@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, ChevronDown, Copy, GraduationCap, Globe, GlobeLock, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react'
+import { CalendarPlus, Copy, Globe, GlobeLock, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Button, Card, Empty, Field, Modal, Spinner } from '@/components/ui'
@@ -10,14 +10,13 @@ import { fmt } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import type { Program } from '@/lib/types'
 import { dialogs } from '@/lib/dialogs'
-import type { Registration } from '@/lib/types'
 import AddTraineesModal from './AddTraineesModal'
-import { HoursChip, useLastYearHours } from './lastYearHours'
+import GroupPeople, { type People } from './GroupPeople'
 
 export type GroupTrainer = { id: string; trainer_id: string; name: string | null; role: string; status: string }
 export type Group = {
   id: string; code: string; title: string; delivery_mode: string; start_date: string | null; end_date: string | null; capacity: number; seats_taken: number; status: string; status_reason: string | null
-  allowed_transitions: string[]; is_emergency: boolean; published: boolean; sessions_count?: number; trainers?: GroupTrainer[]; program?: { id: string; title: string; code: string } | null; postponed_to: string | null
+  allowed_transitions: string[]; is_emergency: boolean; published: boolean; sessions_count?: number; trainers?: GroupTrainer[]; supervisor?: { id: string; name: string } | null; people?: People; program?: { id: string; title: string; code: string } | null; postponed_to: string | null
 }
 const MODES = ['in_person', 'online', 'blended', 'self_paced']
 export const STATUS_TONE: Record<string, 'navy' | 'gold' | 'green' | 'red' | 'slate'> = { planned: 'slate', registration_open: 'gold', ongoing: 'green', incomplete: 'red', postponed: 'navy', cancelled: 'red', completed: 'green' }
@@ -50,7 +49,7 @@ export function StatusDialog({ group, to, onClose, onDone }: { group: Group | nu
 
 const blank = { start_date: '', end_date: '', capacity: 25, delivery_mode: 'in_person', weekdays: [0, 1, 2, 3, 4] as number[], starts: '08:00', ends: '13:00', count: 5, is_emergency: false, emergency_reason: '' }
 
-/** Program → Groups: every run of the program with its own dates, seats, status and trainers (proposal → form → approval). */
+/** Program → Groups: every run of the program with its own dates, seats and status, and its people — the supervisor, the trainers and the trainees, whichever screen put them there. */
 export default function GroupsTab({ program }: { program: Program }) {
   const { t, i18n } = useTranslation()
   const { can } = useAuth()
@@ -90,7 +89,7 @@ export default function GroupsTab({ program }: { program: Program }) {
         <Card key={g.id} className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-xs text-slate-400" dir="ltr">{g.code}</span>
-            <h4 className="min-w-0 flex-1 truncate font-bold text-navy-900">{g.title}</h4>
+            <h4 className="min-w-40 flex-1 truncate font-bold text-navy-900">{g.title}</h4>
             <Badge color={STATUS_TONE[g.status] ?? 'navy'}>{t(`groups.status.${g.status}`)}</Badge>
             {g.is_emergency && <Badge color="red">{t('groups.emergency')}</Badge>}
             <Badge color={g.published ? 'green' : 'slate'}>{g.published ? t('groups.published') : t('groups.draft')}</Badge>
@@ -99,16 +98,7 @@ export default function GroupsTab({ program }: { program: Program }) {
             <span>{fmt.date(g.start_date)} – {fmt.date(g.end_date)}</span><span>{fmt.number(g.seats_taken)} / {fmt.number(g.capacity)} {t('groups.seats')}</span><span>{fmt.number(g.sessions_count ?? 0)} {t('groups.sessions')}</span><span>{t(`groups.modes.${g.delivery_mode}`)}</span>
             {g.status_reason && <span className="text-slate-500">{g.status_reason}</span>}
           </div>
-          <div className="rounded-xl bg-ivory p-3">
-            <div className="mb-2 flex items-center justify-between"><span className="flex items-center gap-1.5 text-xs font-bold text-slate-500"><GraduationCap className="size-4" />{t('groups.trainers.title')}</span>{manage && <button type="button" onClick={() => setProposeFor(g)} className="flex items-center gap-1 text-xs font-bold text-gold-700 hover:underline"><UserPlus className="size-3.5" />{t('groups.trainers.propose')}</button>}</div>
-            {(g.trainers ?? []).length === 0 ? <p className="text-xs text-slate-400">{t('groups.trainers.none')}</p> : (
-              <ul className="space-y-1.5">{g.trainers!.map((tr) => (
-                <li key={tr.id} className="flex flex-wrap items-center gap-2 text-sm"><span className="font-semibold text-navy-900">{tr.name}</span><span className="text-xs text-slate-400">{t(`groups.trainers.${tr.role}`)}</span><Badge color={tr.status === 'approved' ? 'green' : tr.status === 'rejected' ? 'red' : 'gold'}>{t(`groups.trainers.${tr.status}`)}</Badge>
-                  {tr.status === 'proposed' && can('trainers.approve') && <button type="button" onClick={() => setDecideFor(tr)} className="text-xs font-bold text-navy-700 underline">{t('groups.trainers.approve')} / {t('groups.trainers.reject')}</button>}</li>
-              ))}</ul>
-            )}
-          </div>
-          <Trainees group={g} canAdd={canAdd} onAdd={() => setAddFor(g)} />
+          <GroupPeople group={g} manage={manage} canAdd={canAdd} onPropose={() => setProposeFor(g)} onDecide={setDecideFor} onAdd={() => setAddFor(g)} />
           {manage && (
             <div className="flex flex-wrap gap-2">
               {g.allowed_transitions.length > 0 && can('groups.status') && <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setStatusFor(g)}>{t('groups.changeStatus')}</Button>}
@@ -146,40 +136,6 @@ export default function GroupsTab({ program }: { program: Program }) {
       <StatusDialog group={statusFor} onClose={() => setStatusFor(null)} onDone={() => void list.refetch()} />
       <ProposeDialog group={proposeFor} locale={i18n.language} onClose={() => setProposeFor(null)} onDone={() => void list.refetch()} />
       <DecideDialog assignment={decideFor} onClose={() => setDecideFor(null)} onDone={() => void list.refetch()} />
-    </div>
-  )
-}
-
-/** The group's trainees (loaded when opened), each with the hours trained last year; trainees are added here, from the school's staff or by employee number. */
-function Trainees({ group, canAdd, onAdd }: { group: Group; canAdd: boolean; onAdd: () => void }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const res = useGet<{ data: Registration[] }>(open ? `/admin/groups/${group.id}/participants` : null, undefined, { staleTime: 0 })
-  const rows = res.data?.data ?? []
-  const { hours, year } = useLastYearHours(rows.map((r) => r.employee_id))
-  return (
-    <div className="rounded-xl border border-navy-100">
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 text-start text-xs font-bold text-slate-600">
-          <Users className="size-4" />{t('groups.trainees.title')} <Badge color="gold">{fmt.number(group.seats_taken)}</Badge><ChevronDown className={`size-4 transition ${open ? 'rotate-180' : ''}`} />
-        </button>
-        {canAdd && <button type="button" onClick={onAdd} className="flex items-center gap-1 text-xs font-bold text-navy-800 hover:text-gold-700"><UserPlus className="size-4" />{t('groups.trainees.add')}</button>}
-      </div>
-      {open && (
-        <div className="border-t border-navy-100">
-          {res.isLoading ? <Spinner /> : rows.length === 0 ? <p className="p-4 text-center text-xs text-slate-400">{t('groups.trainees.none')}</p> : (
-            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-              {rows.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1"><span className="block font-semibold text-navy-900">{r.employee?.name}</span><span className="block text-xs text-slate-500"><span className="font-mono" dir="ltr">{r.employee?.employee_no}</span> · {r.employee?.school?.name}{r.employee?.job_title ? ` · ${r.employee.job_title.name}` : ''}</span></span>
-                  <HoursChip hours={hours[r.employee_id]} year={year} />
-                  <Badge color={r.status === 'approved' ? 'green' : r.status === 'waitlisted' ? 'blue' : 'gold'}>{t(`status.${r.status}`)}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
     </div>
   )
 }
