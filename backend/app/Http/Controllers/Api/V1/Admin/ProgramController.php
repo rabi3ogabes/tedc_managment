@@ -19,6 +19,7 @@ use App\Services\Programs\ProgramInstruments;
 use App\Services\Programs\ProgramSessionWriter;
 use App\Services\Teaching\TrainerNotices;
 use App\Services\TrainingGroupService;
+use App\Support\ArabicSearch;
 use App\Support\ProgramTypes;
 use App\Support\RemoteProgramRules;
 use Carbon\CarbonImmutable;
@@ -86,7 +87,7 @@ class ProgramController extends Controller
             ->when($user->hasRole(Role::TRAINER) && ! $this->isCenterStaff($user), fn ($q) => $q->whereHas('trainers', fn ($t) => $t->where('trainers.user_id', $user->id)))
             ->when($request->query('status'), fn ($q, $status) => $q->whereIn('status', explode(',', $status)))
             ->when($request->query('category_id'), fn ($q, $id) => $q->where('category_id', $id))
-            ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => $w->whereLike('title_ar', "%{$term}%")->orWhereLike('title_en', "%{$term}%")->orWhereLike('code', "%{$term}%")));
+            ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => ArabicSearch::where($w, ['title_ar', 'title_en'], (string) $term)->orWhereLike('code', "%{$term}%")));
     }
 
     private function deliveryMode(Request $request): ?string

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RoleUser;
 use App\Models\School;
 use App\Models\SchoolGroup;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class SchoolGroupController extends Controller
     public function index(Request $request): JsonResponse
     {
         $groups = SchoolGroup::withCount('schools')
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")->orWhereLike('code', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => ArabicSearch::where($w, ['name_ar', 'name_en'], (string) $t)->orWhereLike('code', "%{$t}%")))
             ->when($request->query('type'), fn ($q, $t) => $q->where('type', $t))
             ->orderBy('name_ar')->paginate($this->perPage($request, 50));
 

@@ -10,6 +10,7 @@ use App\Services\RoomScreenService;
 use App\Services\RoomScreenSettings;
 use App\Services\RoomService;
 use App\Services\RoomSync;
+use App\Support\ArabicSearch;
 use App\Support\RoomCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,7 @@ class RoomController extends Controller
     {
         $rooms = TrainingRoom::query()
             ->withCount(['sessions', 'sessions as upcoming_sessions_count' => fn ($q) => $q->where('starts_at', '>=', now())->where('status', '!=', 'cancelled')])
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")->orWhereLike('code', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => ArabicSearch::where($w, ['name_ar', 'name_en'], (string) $t)->orWhereLike('code', "%{$t}%")))
             ->when($request->query('office'), fn ($q, $v) => $q->where('office', $v))
             ->when($request->query('floor'), fn ($q, $v) => $q->where('floor', $v))
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))

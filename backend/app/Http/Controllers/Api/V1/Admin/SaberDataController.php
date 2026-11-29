@@ -13,6 +13,7 @@ use App\Services\Saber\CalendarImport;
 use App\Services\Saber\ProgramListImport;
 use App\Services\Saber\TrainerRoster;
 use App\Services\Saber\WorkbookReader;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -150,7 +151,7 @@ class SaberDataController extends Controller
         $rows = (clone $base)
             ->when($f['q'] ?? null, function ($q, $t) {
                 $digits = preg_replace('/\D/', '', $t);
-                $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")->orWhereLike('email', "%{$t}%")->orWhereLike('phone', "%{$t}%")
+                $q->where(fn ($w) => ArabicSearch::where($w, ['name_ar', 'name_en'], (string) $t)->orWhereLike('email', "%{$t}%")->orWhereLike('phone', "%{$t}%")
                     ->when(strlen((string) $digits) >= 8, fn ($x) => $x->orWhere('national_id_hash', Employee::nationalIdHash($digits))));
             })
             ->when($f['type'] ?? null, fn ($q, $v) => $v === '__none__' ? $q->whereNull('source') : $q->where('source', $v))

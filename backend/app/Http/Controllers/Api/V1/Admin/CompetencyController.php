@@ -8,6 +8,7 @@ use App\Models\JobCompetencyRequirement;
 use App\Models\JobTitle;
 use App\Models\Skill;
 use App\Services\CompetencyService;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,7 +47,7 @@ class CompetencyController extends Controller
     public function index(Request $request): JsonResponse
     {
         $rows = Skill::with('domain:id,code,name_ar,name_en')->when($request->query('domain_id'), fn ($q, $v) => $q->where('domain_id', $v))
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")->orWhereLike('code', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => ArabicSearch::where($w, ['name_ar', 'name_en'], (string) $t)->orWhereLike('code', "%{$t}%")))
             ->orderBy('name_en')->get();
 
         return response()->json(['data' => $rows->all()]);
