@@ -15,8 +15,16 @@ class AppHomeLayout
 {
     public const KEY = 'app_home';
 
-    /** The cards of a home screen. `actions` is the row of tiles below; `today` the sessions of the day. */
-    public const CARDS = ['hours', 'todo', 'stats', 'scan', 'needs', 'programs', 'dashboard', 'sessions', 'recommended', 'actions', 'today'];
+    /**
+     * The cards of a home screen. `actions` is the row of tiles below; `today` the sessions of the day. `scan` is the
+     * trainee's session of now (or the next one) with the check-in, and `shortcuts` the trainee's quick ways. The last five
+     * belong to the app of a supervisor and of a trainer, laid out around the programmes given to them: the session to act
+     * on now, the four numbers, the programmes running, the ones still to start, and the way to their own training.
+     */
+    public const CARDS = ['hours', 'todo', 'stats', 'scan', 'shortcuts', 'needs', 'programs', 'dashboard', 'sessions', 'recommended', 'actions', 'today', 'now', 'numbers', 'running', 'upcoming', 'switch'];
+
+    /** The cards a supervisor's and a trainer's home is built around: a view saved before they existed gets them first, not last. */
+    private const LEAD = ['now', 'numbers', 'running', 'upcoming'];
 
     /** The action tiles (what is waiting for the person). Each is shown only to people who hold its permission. */
     public const ACTIONS = ['approvals_manager', 'approvals_center', 'profile_requests', 'assignments', 'errors'];
@@ -26,10 +34,10 @@ class AppHomeLayout
 
     /** The cards each kind of person starts with, in order. Every other card starts switched off. */
     private const DEFAULT_CARDS = [
-        Role::EMPLOYEE => ['programs', 'hours', 'todo', 'stats', 'scan', 'needs', 'dashboard', 'sessions', 'recommended'],
-        Role::TRAINER => ['today', 'actions', 'dashboard'],
+        Role::EMPLOYEE => ['scan', 'shortcuts', 'programs', 'hours', 'todo', 'stats', 'needs', 'dashboard', 'sessions', 'recommended'],
+        Role::TRAINER => ['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'],
         Role::SCHOOL_ADMIN => ['actions', 'dashboard', 'needs'],
-        Role::SUPERVISOR => ['actions', 'dashboard'],
+        Role::SUPERVISOR => ['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'],
         Role::COORDINATOR => ['actions', 'today', 'dashboard'],
         Role::CENTER_ADMIN => ['actions', 'today', 'dashboard'],
         Role::SUPER_ADMIN => ['actions', 'today', 'dashboard'],
@@ -130,6 +138,14 @@ class AppHomeLayout
             if (in_array($key, self::universe(), true) && ! isset($out[$key])) {
                 $out[$key] = ['key' => $key, 'enabled' => (bool) ($s['enabled'] ?? true)];
             }
+        }
+        // A supervisor's or a trainer's view saved before their own cards existed: those cards lead it, as they do by default.
+        if (array_intersect(self::LEAD, array_keys($out)) === [] && array_filter(self::LEAD, fn ($k) => $start[$k] ?? false) !== []) {
+            $lead = [];
+            foreach (self::LEAD as $key) {
+                $lead[$key] = ['key' => $key, 'enabled' => $start[$key] ?? false];
+            }
+            $out = $lead + $out;
         }
         foreach (self::universe() as $key) {
             $out[$key] ??= ['key' => $key, 'enabled' => $start[$key] ?? false];

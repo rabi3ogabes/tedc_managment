@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\NotificationResource;
 use App\Http\Resources\ProgramResource;
 use App\Models\AppNotification;
+use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\ImpactSurvey;
 use App\Models\Program;
@@ -91,7 +92,8 @@ class MeController extends Controller
 
     /**
      * The programs the person is registered in (approved or waiting) that have not finished, for the home slider:
-     * each with its delivery mode (in person, online or hybrid) and its next session.
+     * each with its delivery mode (in person, online or hybrid), its next session, its days still to come (when and
+     * where each is held), how many of its days are behind, what the person attended of them, its hours and its trainers.
      *
      * @return list<array<string, mixed>>
      */
@@ -102,16 +104,36 @@ class MeController extends Controller
             ->whereHas('program', fn ($q) => $q->whereNotIn('status', [Program::STATUS_COMPLETED, Program::STATUS_ARCHIVED, Program::STATUS_CANCELLED])
                 ->where(fn ($d) => $d->whereNull('end_date')->orWhere('end_date', '>=', today())))
             ->get();
-        $next = ProgramSession::whereIn('program_id', $registrations->pluck('program_id'))->where('ends_at', '>=', now())->where('status', '!=', 'cancelled')
-            ->orderBy('starts_at')->get()->groupBy('program_id')->map->first();
+        $all = ProgramSession::with(['room', 'trainer:id,name_ar,name_en'])->whereIn('program_id', $registrations->pluck('program_id'))->where('status', '!=', 'cancelled')
+            ->orderBy('starts_at')->get()->groupBy('program_id');
+        $attended = Attendance::whereIn('registration_id', $registrations->pluck('id'))->whereIn('status', ['present', 'late'])
+            ->groupBy('registration_id')->selectRaw('registration_id as id, count(*) as n')->pluck('n', 'id');
+        $wayfinding = app(Wayfinding::class);
+        $now = now();
+        // The sessions of the person's own group, when the programme has more than one.
+        $own = fn (Registration $r) => ($all[$r->program_id] ?? collect())->filter(fn (ProgramSession $x) => $x->training_group_id === null || $r->training_group_id === null || $x->training_group_id === $r->training_group_id)->values();
+        $next = fn (Registration $r) => $own($r)->first(fn (ProgramSession $x) => $x->ends_at >= $now);
 
-        return $registrations->sortBy(fn (Registration $r) => $next[$r->program_id]->starts_at ?? $r->program->start_date ?? now()->addYears(5))->values()
-            ->map(fn (Registration $r) => [
-                'registration_id' => $r->id, 'registration_status' => $r->status,
-                'program' => (new ProgramResource($r->program))->resolve(),
-                'mode' => in_array($r->program->delivery_mode, ['in_person', 'online', 'hybrid'], true) ? $r->program->delivery_mode : 'in_person',
-                'next_session_at' => ($next[$r->program_id]->starts_at ?? null)?->toIso8601String(),
-            ])->take(30)->all();
+        return $registrations->sortBy(fn (Registration $r) => $next($r)?->starts_at ?? $r->program->start_date ?? now()->addYears(5))->values()
+            ->map(function (Registration $r) use ($own, $next, $attended, $wayfinding, $now) {
+                $sessions = $own($r);
+                $ahead = $sessions->filter(fn (ProgramSession $x) => $x->ends_at >= $now)->values();
+
+                return [
+                    'registration_id' => $r->id, 'registration_status' => $r->status,
+                    'program' => (new ProgramResource($r->program))->resolve(),
+                    'mode' => in_array($r->program->delivery_mode, ['in_person', 'online', 'hybrid'], true) ? $r->program->delivery_mode : 'in_person',
+                    'next_session_at' => $next($r)?->starts_at?->toIso8601String(),
+                    'hours' => (float) $r->program->total_hours,
+                    'days_total' => $sessions->count(), 'days_done' => $sessions->count() - $ahead->count(), 'attended' => (int) ($attended[$r->id] ?? 0),
+                    'days' => $ahead->take(6)->map(fn (ProgramSession $x) => [
+                        'id' => $x->id, 'title' => $x->translate('title'), 'starts_at' => $x->starts_at->toIso8601String(), 'ends_at' => $x->ends_at->toIso8601String(),
+                        'location' => $x->location_text ?? $x->room?->translate('name'), 'room_id' => $x->training_room_id, 'map_place' => $wayfinding->placeOf($x->training_room_id, $x->location_text), 'mode' => $x->mode,
+                    ])->all(),
+                    // Asked for by itself: the programme's own trainers are not hung on the programme, so what the programme says of itself stays as it was.
+                    'trainers' => $r->program->trainers()->get(['trainers.id', 'trainers.name_ar', 'trainers.name_en'])->merge($sessions->map->trainer->filter())->unique('id')->map(fn ($t) => $t->translate('name'))->filter()->values()->all(),
+                ];
+            })->take(30)->all();
     }
 
     /**

@@ -59,7 +59,7 @@ class Brand {
   final List<String> arabicFontFiles;
   final List<String> latinFontFiles;
 
-  static const defaultHomeSections = ['hours', 'todo', 'stats', 'scan', 'needs', 'programs', 'dashboard', 'sessions', 'recommended'];
+  static const defaultHomeSections = ['scan', 'shortcuts', 'programs', 'hours', 'todo', 'stats', 'needs', 'dashboard', 'sessions', 'recommended'];
   static const none = Brand();
   static const styles = ['emblem', 'bar', 'dots', 'pulse', 'crescent'];
   static const navStyles = ['classic', 'floating', 'center_fab', 'neumorphism', 'glass', 'outline'];

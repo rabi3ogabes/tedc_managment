@@ -11,6 +11,7 @@ import 'package:tedc_mobile/core/models.dart';
 import 'package:tedc_mobile/core/providers.dart';
 import 'package:tedc_mobile/features/attendance/roll_call_screen.dart';
 import 'package:tedc_mobile/features/duties/duties_model.dart';
+import 'package:tedc_mobile/features/home/trainee_cards.dart';
 import 'package:tedc_mobile/features/shell/app_nav_bar.dart';
 import 'package:tedc_mobile/features/shell/home_shell.dart';
 import 'package:tedc_mobile/features/wayfinding/wayfinding_data.dart';
@@ -142,6 +143,8 @@ void main() {
       'work.kit.contents', 'work.kit.empty', 'work.kit.presentable', 'work.kit.acknowledged', 'roll.early', 'roll.early.short', 'roll.early.left', 'roll.early.undo', 'roll.early.at',
       'roll.early.reason', 'roll.early.save', 'roll.early.done', 'roll.early.badTime', 'roll.note.add', 'roll.note.edit', 'roll.note.title', 'roll.note.hint', 'roll.remark.heading',
       'roll.remark.none', 'roll.remark.add', 'roll.remark.edit', 'roll.remark.mine', 'roll.remark.title', 'roll.remark.hint',
+      'trainee.now.live', 'trainee.now.soon', 'trainee.now.next', 'trainee.checkIn', 'trainee.sessionDetails', 'trainee.short.code', 'trainee.short.map', 'trainee.dayOf', 'trainee.attended',
+      'trainee.noDate', 'trainee.moreDays.other', 'work.onMap', 'work.directions',
     ];
     for (final lang in ['ar', 'en']) {
       for (final key in keys) {
@@ -642,6 +645,160 @@ void main() {
     for (final id in ['held', 'online', 'elsewhere', 'nowhere']) {
       expect(find.byKey(ValueKey('room-way-$id')), findsNothing, reason: id);
     }
+  });
+
+  group('the cards of the home follow the dashboard', () {
+    final real = DateTime.now();
+    final live = _group('A', 'running', sessions: [_session('a3', 'now', real.subtract(const Duration(minutes: 30)), present: 9, expected: 18)]);
+    final upcoming = _group('C', 'upcoming', sessions: [_session('c1', 'later', real.add(const Duration(days: 5)))]);
+
+    test('the administrator\'s list is followed when the server sends one made for this home', () {
+      expect(Workspace.homeSections({'layout': 2, 'sections': ['upcoming', 'now']}), ['upcoming', 'now']);
+      expect(Workspace.homeSections({'layout': 2, 'sections': <String>[]}), isEmpty);
+      // An older server names only the cards of the earlier home: the default stands.
+      expect(Workspace.homeSections({'sections': ['actions', 'dashboard']}), Workspace.defaultHome);
+      expect(Workspace.homeSections(const {}), Workspace.defaultHome);
+      expect(Workspace.defaultHome.first, 'now');
+    });
+
+    testWidgets('a card switched off is not drawn, and the order chosen is the order shown', (tester) async {
+      Widget home(List<String> sections) => _app(Scaffold(body: SingleChildScrollView(child: Builder(builder: (context) => Column(children: workspaceHomeBody(context, [live, upcoming], mayAttend: true, sections: sections))))));
+      await tester.pumpWidget(home(const ['upcoming', 'now']));
+      expect(find.byType(NowCard), findsOneWidget);
+      expect(find.text('My upcoming programmes'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('My upcoming programmes')).dy, lessThan(tester.getTopLeft(find.byType(NowCard)).dy), reason: 'the upcoming programmes were put first');
+      expect(find.text('My running programmes'), findsNothing, reason: 'that card is off');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(home(const ['running']));
+      expect(find.byType(NowCard), findsNothing);
+      expect(find.text('My running programmes'), findsOneWidget);
+    });
+  });
+
+  group('the trainee\'s home', () {
+    final real = DateTime.now();
+    Map<String, dynamic> session(String id, {bool live = false, DateTime? at, String mode = 'in_person'}) => {
+          'id': id, 'title': 'Day 2', 'program': 'Assessment for learning', 'starts_at': _at(at ?? real.subtract(const Duration(minutes: 10))), 'ends_at': _at((at ?? real.subtract(const Duration(minutes: 10))).add(const Duration(hours: 3))),
+          'location': 'Training Room 3', 'room_id': '', 'map_place': '', 'mode': mode, 'biometric_required': false, 'live': live,
+        };
+    Map<String, dynamic> programme(String id, {int total = 5, int done = 2, int listed = 3, List<String> trainers = const ['Dr Khalid']}) => {
+          'registration_id': id, 'registration_status': 'approved', 'mode': 'in_person', 'hours': 15, 'days_total': total, 'days_done': done, 'attended': done,
+          'next_session_at': _at(real.add(const Duration(days: 1))), 'trainers': trainers,
+          'program': {'id': 'p-$id', 'title': 'Programme $id', 'start_date': '2030-01-08'},
+          'days': [for (var i = 0; i < listed; i++) {'id': 'd$id$i', 'title': 'Day ${done + i + 1}', 'starts_at': _at(real.add(Duration(days: i + 1))), 'ends_at': _at(real.add(Duration(days: i + 1, hours: 3))), 'location': 'Room 3', 'mode': 'in_person'}],
+        };
+
+    test('what the cards decide', () {
+      final now = session('s1', live: true);
+      final next = session('s2', at: real.add(const Duration(days: 1)));
+      expect(TraineeHome.lead(now, next)?['id'], 's1');
+      expect(TraineeHome.lead(null, next)?['id'], 's2');
+      expect(TraineeHome.lead(null, null), isNull);
+      expect(TraineeHome.state(now, current: true), 'live');
+      expect(TraineeHome.state(session('s3'), current: true), 'soon', reason: 'the check-in opens before the session starts');
+      expect(TraineeHome.state(next, current: false), 'next');
+      // The session the home leads with is not listed again.
+      expect(TraineeHome.rest([now, next], now).map((x) => x['id']), ['s2']);
+      expect(TraineeHome.rest([next], null).length, 1);
+
+      // Five days, two behind: the third is next; three are listed and no more wait.
+      final five = programme('P', total: 5, done: 2, listed: 3);
+      expect(TraineeHome.manyDays(five), isTrue);
+      expect(TraineeHome.progress(five), (3, 5));
+      expect(TraineeHome.days(five).$1.length, 3);
+      expect(TraineeHome.days(five).$2, 0);
+      // Ten days, none behind: the server lists six, the slide shows three and counts the other seven.
+      final ten = programme('Q', total: 10, done: 0, listed: 6);
+      expect(TraineeHome.days(ten).$2, 7);
+      // One day: nothing to list.
+      final one = programme('R', total: 1, done: 0, listed: 1);
+      expect(TraineeHome.manyDays(one), isFalse);
+      expect(TraineeHome.progress(programme('S', total: 0, done: 0, listed: 0)), isNull);
+    });
+
+    testWidgets('the session of now leads with the check-in and the trainee\'s own code; the next one has nothing to scan', (tester) async {
+      await tester.pumpWidget(_app(Scaffold(body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: TraineeNowCard(session: session('s1', live: true), current: true)))));
+      expect(find.text('On now'), findsOneWidget);
+      expect(find.text('Assessment for learning'), findsOneWidget);
+      expect(find.textContaining('Training Room 3'), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-scan')), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-my-code')), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-details')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(Scaffold(body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: TraineeNowCard(session: session('s2', at: real.add(const Duration(days: 1))), current: false)))));
+      expect(find.text('Your next session'), findsOneWidget);
+      expect(find.byKey(const ValueKey('now-scan')), findsNothing);
+      expect(find.byKey(const ValueKey('now-my-code')), findsOneWidget);
+
+      // A session held online has no room to scan in.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(Scaffold(body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: TraineeNowCard(session: session('s3', live: true, mode: 'online'), current: true)))));
+      expect(find.byKey(const ValueKey('now-scan')), findsNothing);
+    });
+
+    testWidgets('the programmes are slides: each with its trainers, its hours and its days still to come', (tester) async {
+      await tester.pumpWidget(_app(Scaffold(body: SingleChildScrollView(child: ProgrammeSlider(items: [programme('P'), programme('Q', total: 1, done: 0, listed: 1, trainers: const [])])))));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('programme-slides')), findsOneWidget);
+      expect(find.text('Programme P'), findsOneWidget);
+      expect(find.text('Dr Khalid'), findsOneWidget);
+      expect(find.textContaining('Day 3 of 5'), findsOneWidget);
+      expect(find.textContaining('15 hours'), findsWidgets);
+      expect(find.textContaining('Attended 2 of 2'), findsOneWidget);
+      for (final id in ['dP0', 'dP1', 'dP2']) {
+        expect(find.byKey(ValueKey('slide-day-$id')), findsOneWidget);
+      }
+      // The next slide comes with a swipe; a programme of one day lists no days.
+      await tester.drag(find.byKey(const ValueKey('programme-slides')), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Programme Q'), findsOneWidget);
+      expect(find.byKey(const ValueKey('slide-day-dQ0')), findsNothing);
+
+      // Nothing registered: the card takes no space.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(const Scaffold(body: ProgrammeSlider(items: []))));
+      expect(find.byKey(const ValueKey('programme-slides')), findsNothing);
+    });
+
+    testWidgets('the quick ways are four: the code, the training, the certificates and the guide', (tester) async {
+      await tester.pumpWidget(_app(const Scaffold(body: Padding(padding: EdgeInsets.all(16), child: TraineeShortcuts()))));
+      for (final key in ['shortcut-code', 'shortcut-training', 'shortcut-certificates', 'shortcut-map']) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget);
+      }
+      expect(find.text('My code'), findsOneWidget);
+      expect(find.text('Centre guide'), findsOneWidget);
+    });
+  });
+
+  testWidgets('«الموقع على الخريطة» and «الاتجاهات» open the maps app for a room whose position is known', (tester) async {
+    final raw = jsonDecode(File('../backend/resources/wayfinding/centre-map.json').readAsStringSync()) as Map<String, dynamic>;
+    final bare = WayData({'map': raw, 'entrances': raw['entrances'], 'signs': const [], 'rooms': const [], 'centre': null});
+    final place = bare.map.places.firstWhere((p) => p.id == 'f-room-14');
+    final way = WayData({
+      'map': raw, 'entrances': raw['entrances'], 'signs': const [], 'centre': {'lat': 25.3, 'lng': 51.5},
+      'rooms': [
+        {'id': 'r14', 'name_ar': 'قاعة التدريب 14', 'name_en': 'Training Room 14', 'place': place.id, 'floor': place.floor, 'door': [place.door.x, place.door.y]},
+        {'id': 'out', 'name_ar': 'قاعة خارجية', 'name_en': 'Outside room', 'latitude': 25.2, 'longitude': 51.4},
+      ],
+    });
+    // A room at the centre is at the centre's point; a room elsewhere at its own; an unknown one nowhere.
+    expect(way.coords('r14', ''), (lat: 25.3, lng: 51.5));
+    expect(way.coords('', 'f-room-14'), (lat: 25.3, lng: 51.5));
+    expect(way.coords('out', ''), (lat: 25.2, lng: 51.4));
+    expect(way.coords('nope', ''), isNull);
+    expect(way.coords('', ''), isNull);
+    expect(placeUri(25.2, 51.4).toString(), 'https://www.google.com/maps/search/?api=1&query=25.2,51.4');
+    expect(directionsUri(25.2, 51.4).queryParameters['destination'], '25.2,51.4');
+
+    await tester.pumpWidget(_app(
+      const Scaffold(body: Column(children: [MapsLinks(roomId: 'out', placeId: ''), MapsLinks(roomId: 'r14', placeId: '', mode: 'online'), MapsLinks(roomId: 'nope', placeId: '')])),
+      overrides: [wayDataProvider.overrideWith((ref) async => way)],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('On the map'), findsOneWidget);
+    expect(find.text('Directions'), findsOneWidget);
   });
 
   group('the attendance sheet in a trainer\'s hands', () {

@@ -15,11 +15,13 @@ class AppHomeLayoutTest extends TestCase
     {
         $trainee = $this->asUser($this->makeEmployee()->user)->getJson('/api/v1/me/app-home')->assertOk()->json('data');
         $this->assertSame('employee', $trainee['role']);
-        $this->assertSame(['programs', 'hours', 'todo', 'stats', 'scan', 'needs', 'dashboard', 'sessions', 'recommended'], $trainee['sections']);
+        $this->assertSame(['scan', 'shortcuts', 'programs', 'hours', 'todo', 'stats', 'needs', 'dashboard', 'sessions', 'recommended'], $trainee['sections']);
         $this->assertSame([], $trainee['actions']);
 
         $trainer = $this->asUser($this->makeUser(Role::TRAINER))->getJson('/api/v1/me/app-home')->assertOk()->json('data');
-        $this->assertSame(['today', 'actions', 'dashboard'], $trainer['sections']);
+        $this->assertSame(['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'], $trainer['sections']);
+        $this->assertSame(2, $trainer['layout']);
+        $this->assertSame(['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'], $this->asUser($this->makeUser(Role::SUPERVISOR))->getJson('/api/v1/me/app-home')->assertOk()->json('data.sections'));
 
         $exec = $this->asUser($this->makeUser(Role::EXECUTIVE))->getJson('/api/v1/me/app-home')->assertOk()->json('data');
         $this->assertSame('dashboard', $exec['sections'][0]);
@@ -69,12 +71,12 @@ class AppHomeLayoutTest extends TestCase
         Cache::flush();
 
         $trainer = $this->asUser($this->makeUser(Role::TRAINER))->getJson('/api/v1/me/app-home')->assertOk()->json('data');
-        $this->assertSame(['actions', 'dashboard'], array_values(array_diff($trainer['sections'], ['hours', 'todo', 'stats', 'scan', 'needs', 'programs', 'sessions', 'recommended'])));
-        $this->assertSame(['programs', 'hours', 'todo', 'stats', 'scan', 'needs', 'dashboard', 'sessions', 'recommended'], $this->asUser($this->makeEmployee()->user)->getJson('/api/v1/me/app-home')->json('data.sections'));
+        $this->assertSame(['now', 'numbers', 'running', 'upcoming', 'actions', 'dashboard', 'switch'], $trainer['sections'], 'the cards of his own home lead a view saved before they existed; «today» stays off');
+        $this->assertSame(['scan', 'shortcuts', 'programs', 'hours', 'todo', 'stats', 'needs', 'dashboard', 'sessions', 'recommended'], $this->asUser($this->makeEmployee()->user)->getJson('/api/v1/me/app-home')->json('data.sections'));
 
         $this->asUser($admin)->deleteJson('/api/v1/admin/app-home?role=trainer')->assertOk();
         Cache::flush();
-        $this->assertSame(['today', 'actions', 'dashboard'], $this->asUser($this->makeUser(Role::TRAINER))->getJson('/api/v1/me/app-home')->json('data.sections'));
+        $this->assertSame(['now', 'numbers', 'today', 'running', 'upcoming', 'actions', 'dashboard', 'switch'], $this->asUser($this->makeUser(Role::TRAINER))->getJson('/api/v1/me/app-home')->json('data.sections'));
     }
 
     public function test_only_settings_managers_change_it_and_bad_input_is_refused(): void
@@ -90,5 +92,25 @@ class AppHomeLayoutTest extends TestCase
             $this->asUser($admin)->putJson('/api/v1/admin/app-home', $bad)->assertStatus(422);
         }
         $this->asUser($admin)->deleteJson('/api/v1/admin/app-home?role=janitor')->assertStatus(422);
+    }
+
+    public function test_the_administrator_orders_and_switches_the_cards_of_a_supervisors_own_home(): void
+    {
+        $admin = $this->makeUser(Role::CENTER_ADMIN);
+        $meta = $this->asUser($admin)->getJson('/api/v1/admin/app-home')->assertOk()->json('meta.cards');
+        foreach (['now', 'numbers', 'running', 'upcoming', 'switch', 'shortcuts'] as $card) {
+            $this->assertContains($card, $meta);
+        }
+        // The upcoming programmes first, the numbers off.
+        $this->asUser($admin)->putJson('/api/v1/admin/app-home', ['role' => 'supervisor', 'sections' => [
+            ['key' => 'upcoming', 'enabled' => true], ['key' => 'now', 'enabled' => true], ['key' => 'numbers', 'enabled' => false], ['key' => 'running', 'enabled' => true],
+        ]])->assertOk();
+        Cache::flush();
+
+        $sections = $this->asUser($this->makeUser(Role::SUPERVISOR))->getJson('/api/v1/me/app-home')->assertOk()->json('data.sections');
+        $this->assertSame(['upcoming', 'now', 'running'], array_slice($sections, 0, 3));
+        $this->assertNotContains('numbers', $sections);
+        // A trainer's view is his own.
+        $this->assertSame('now', $this->asUser($this->makeUser(Role::TRAINER))->getJson('/api/v1/me/app-home')->json('data.sections.0'));
     }
 }

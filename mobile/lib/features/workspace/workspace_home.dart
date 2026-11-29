@@ -16,6 +16,7 @@ import '../duties/duties_model.dart';
 import '../home/home_screen.dart';
 import '../home/role_home.dart';
 import '../home/staff_home.dart';
+import '../reports/dashboard_section.dart';
 import 'parts.dart';
 import 'workspace.dart';
 import 'workspace_programmes.dart';
@@ -37,6 +38,7 @@ class WorkspaceHome extends ConsumerWidget {
     final duties = ref.watch(getProvider(Duties.path));
     final mayAttend = me?.can('attendance.manage') ?? false;
     final trainer = me?.worksAsTrainer ?? false;
+    final sections = Workspace.homeSections(home);
 
     return Scaffold(
       body: RefreshIndicator(
@@ -54,10 +56,7 @@ class WorkspaceHome extends ConsumerWidget {
                 loading: () => const [LoadingView(items: 3)],
                 error: (e, _) => [ErrorView(message: ApiException.from(e).message, onRetry: () => ref.invalidate(getProvider(Duties.path)))],
                 data: (raw) => [
-                  ...workspaceHomeBody(context, Duties.groups(raw), mayAttend: mayAttend, trainer: trainer),
-                  if (home.list('actions').isNotEmpty) ...[const SizedBox(height: 22), ActionTiles(tiles: home.list('actions'))],
-                  const SizedBox(height: 22),
-                  const AlsoTrainee(),
+                  ...workspaceHomeBody(context, Duties.groups(raw), mayAttend: mayAttend, trainer: trainer, sections: sections, actions: home.list('actions')),
                   // A trainer's own certificates (of thanks, of training hours) are a tab of the trainee's app: one press away.
                   if (trainer) Padding(padding: const EdgeInsets.only(top: 10), child: _Link(key: const ValueKey('my-certificates'), icon: Icons.workspace_premium_outlined, label: s.t('work.myCertificates'), onTap: () => context.go('/certificates?own=1'))),
                   Padding(padding: const EdgeInsets.only(top: 10), child: _Link(icon: Icons.open_in_new, label: s.t('role.openDashboard'), onTap: () => launchUrl(StaffHome.dashboardUri, mode: LaunchMode.externalApplication))),
@@ -71,51 +70,77 @@ class WorkspaceHome extends ConsumerWidget {
   }
 }
 
-/// What the home shows from the groups given to the person. [now] is for tests.
-List<Widget> workspaceHomeBody(BuildContext context, List<Json> groups, {required bool mayAttend, bool trainer = false, DateTime? now}) {
+/// What the home shows from the groups given to the person. [sections] are the cards the administrator left on for the
+/// role, in the order chosen (Settings → App home screen); a card with nothing to show takes no space. [actions] are the
+/// tiles of what waits for the person. [now] is for tests.
+List<Widget> workspaceHomeBody(BuildContext context, List<Json> groups, {required bool mayAttend, bool trainer = false, DateTime? now, List<String> sections = Workspace.defaultHome, List<Json> actions = const []}) {
   final s = context.s;
-  if (groups.isEmpty) return [Quiet(icon: Icons.assignment_turned_in_outlined, text: s.t('duties.none'), hint: s.t('duties.noneHint'))];
+  const gap = SizedBox(height: 22);
+  // Somebody given nothing yet is told how programmes reach them; the cards that do not depend on programmes stay.
+  if (groups.isEmpty) {
+    return [
+      Quiet(icon: Icons.assignment_turned_in_outlined, text: s.t('duties.none'), hint: s.t('duties.noneHint')),
+      for (final key in sections)
+        ...switch (key) {
+          'actions' when actions.isNotEmpty => [gap, ActionTiles(tiles: actions)],
+          'dashboard' => const [gap, DashboardSection()],
+          'switch' => const [gap, AlsoTrainee()],
+          _ => const <Widget>[],
+        },
+    ];
+  }
 
   final today = Workspace.today(groups, now);
   final focus = Workspace.focus(groups, now);
-  final others = [for (final x in today) if (x.session.str('id') != focus?.session.str('id')) x];
+  // With the session of now on the home, the rest of today is the rest; without that card, it is the whole day.
+  final leads = sections.contains('now');
+  final others = [for (final x in today) if (!leads || x.session.str('id') != focus?.session.str('id')) x];
   final running = Workspace.running(groups);
   final upcoming = Workspace.upcoming(groups);
   final next = Workspace.ahead(groups, now);
 
-  return [
-    if (focus != null) NowCard(slot: focus, mayAttend: mayAttend, trainer: trainer) else FreeDayCard(next: next.isEmpty ? null : next.first),
-    const SizedBox(height: 12),
-    Row(children: [
-      _Stat(value: '${running.length}', label: s.t('work.stat.running'), icon: Icons.play_circle_outline, onTap: () => context.go('/programs')),
-      const SizedBox(width: 8),
-      _Stat(value: '${upcoming.length}', label: s.t('work.stat.upcoming'), icon: Icons.event_outlined, onTap: () => context.go('/programs')),
-      const SizedBox(width: 8),
-      _Stat(value: '${today.length}', label: s.t('work.stat.today'), icon: Icons.today_outlined, onTap: () => context.go('/training')),
-      const SizedBox(width: 8),
-      // A supervisor counts the trainees in their care; a trainer, the hours still to give.
-      if (trainer)
-        _Stat(key: const ValueKey('stat-hours'), value: Workspace.hoursText(Workspace.hoursAhead(groups)), label: s.t('work.stat.hours'), icon: Icons.schedule)
-      else
-        _Stat(value: '${Workspace.trainees(groups)}', label: s.t('work.stat.trainees'), icon: Icons.groups_2_outlined),
-    ]),
-    if (others.isNotEmpty) ...[
-      const SizedBox(height: 22),
-      Heading(s.t(focus == null ? 'work.today' : 'work.todayRest'), count: others.length, action: s.t('work.nav.attendance'), onAction: () => context.go('/training')),
-      for (final x in others) Padding(padding: const EdgeInsets.only(bottom: 10), child: SlotCard(slot: x, mayAttend: mayAttend)),
-    ],
-    if (running.isNotEmpty) ...[
-      const SizedBox(height: 22),
-      Heading(s.t('work.running'), count: running.length),
-      for (final g in running) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupTile(group: g)),
-    ],
-    const SizedBox(height: 22),
-    Heading(s.t('work.upcoming'), count: upcoming.isEmpty ? null : upcoming.length, action: s.t('common.viewAll'), onAction: () => context.go('/programs')),
-    if (upcoming.isEmpty)
-      Quiet(icon: Icons.event_available_outlined, text: s.t('work.noUpcoming'))
-    else
-      for (final g in upcoming.take(3)) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupTile(group: g)),
-  ];
+  List<Widget> card(String key) => switch (key) {
+        'now' => [if (focus != null) NowCard(slot: focus, mayAttend: mayAttend, trainer: trainer) else FreeDayCard(next: next.isEmpty ? null : next.first), const SizedBox(height: 12)],
+        'numbers' => [
+            Row(children: [
+              _Stat(value: '${running.length}', label: s.t('work.stat.running'), icon: Icons.play_circle_outline, onTap: () => context.go('/programs')),
+              const SizedBox(width: 8),
+              _Stat(value: '${upcoming.length}', label: s.t('work.stat.upcoming'), icon: Icons.event_outlined, onTap: () => context.go('/programs')),
+              const SizedBox(width: 8),
+              _Stat(value: '${today.length}', label: s.t('work.stat.today'), icon: Icons.today_outlined, onTap: () => context.go('/training')),
+              const SizedBox(width: 8),
+              // A supervisor counts the trainees in their care; a trainer, the hours still to give.
+              if (trainer)
+                _Stat(key: const ValueKey('stat-hours'), value: Workspace.hoursText(Workspace.hoursAhead(groups)), label: s.t('work.stat.hours'), icon: Icons.schedule)
+              else
+                _Stat(value: '${Workspace.trainees(groups)}', label: s.t('work.stat.trainees'), icon: Icons.groups_2_outlined),
+            ]),
+            gap,
+          ],
+        'today' when others.isNotEmpty => [
+            Heading(s.t(leads && focus != null ? 'work.todayRest' : 'work.today'), count: others.length, action: s.t('work.nav.attendance'), onAction: () => context.go('/training')),
+            for (final x in others) Padding(padding: const EdgeInsets.only(bottom: 10), child: SlotCard(slot: x, mayAttend: mayAttend)),
+            const SizedBox(height: 12),
+          ],
+        'running' when running.isNotEmpty => [
+            Heading(s.t('work.running'), count: running.length),
+            for (final g in running) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupTile(group: g)),
+            const SizedBox(height: 12),
+          ],
+        'upcoming' => [
+            Heading(s.t('work.upcoming'), count: upcoming.isEmpty ? null : upcoming.length, action: s.t('common.viewAll'), onAction: () => context.go('/programs')),
+            if (upcoming.isEmpty)
+              Quiet(icon: Icons.event_available_outlined, text: s.t('work.noUpcoming'))
+            else
+              for (final g in upcoming.take(3)) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupTile(group: g)),
+            const SizedBox(height: 12),
+          ],
+        'actions' when actions.isNotEmpty => [ActionTiles(tiles: actions), gap],
+        'dashboard' => const [DashboardSection(), SizedBox(height: 6)],
+        'switch' => const [AlsoTrainee(), SizedBox(height: 10)],
+        _ => const <Widget>[],
+      };
+  return [for (final key in sections) ...card(key)];
 }
 
 /// The session to act on: what it is, when and where, who came so far, and the three ways to take its attendance. The way
@@ -183,6 +208,7 @@ class NowCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 12),
               child: Wrap(spacing: 8, runSpacing: 8, children: [
                 RoomWay(slot: slot, onDark: true),
+                MapsLinks.ofSlot(slot: slot, onDark: true),
                 if (trainer && Workspace.kitCount(slot.group) > 0)
                   ActionPill(key: const ValueKey('now-kit'), icon: Icons.inventory_2_outlined, label: s.t('work.kit.short'), onDark: true, onTap: () => context.push('/my-programs/${slot.group.str('id')}?part=kits')),
                 if (trainer) ActionPill(key: const ValueKey('now-checkin'), icon: Icons.how_to_reg_outlined, label: s.t('roll.myCheckIn'), onDark: true, onTap: () => context.push('/scan?trainer=1')),

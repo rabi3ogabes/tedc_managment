@@ -60,6 +60,8 @@ void main() {
     expect(of(['programs', 'hours', 'bogus', 'todo']).homeSections, ['programs', 'hours', 'todo']);
     expect(of(<String>[]).homeSections, isEmpty);
     expect(of(null).homeSections, Brand.defaultHomeSections);
-    expect(Brand.none.homeSections.first, 'hours');
+    // With nothing chosen, the session of now leads the trainee's home and the quick ways follow it.
+    expect(Brand.none.homeSections.take(3), ['scan', 'shortcuts', 'programs']);
+    expect(of(['shortcuts', 'scan']).homeSections, ['shortcuts', 'scan']);
   });
 }

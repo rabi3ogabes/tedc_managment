@@ -43,22 +43,22 @@ class AppThemes
             'vault' => [
                 'name' => ['ar' => 'عنابي زجاجي', 'en' => 'Maroon glass'], 'description' => ['ar' => 'بطاقات ناعمة بحواف مدوّرة وظلال وردية خفيفة وشريط سفلي زجاجي.', 'en' => 'Soft rounded cards, rosy shadows and a frosted bottom bar.'],
                 'colors' => ['primary' => '#7A1233', 'accent' => '#E7A9BA', 'background' => '#F6F1F3'], 'shape' => ['card_radius' => 26, 'button_radius' => 18, 'elevation' => 2], 'header' => 'glass', 'nav' => 'glass',
-                'home' => ['hours', 'stats', 'todo', 'programs', 'scan', 'needs', 'sessions', 'dashboard', 'recommended'],
+                'home' => ['hours', 'stats', 'todo', 'programs', 'scan', 'shortcuts', 'needs', 'sessions', 'dashboard', 'recommended'],
             ],
             'care' => [
                 'name' => ['ar' => 'أزرق هادئ', 'en' => 'Calm blue'], 'description' => ['ar' => 'واجهة نظيفة بترويسة فاتحة وبطاقات ملوّنة خفيفة وأرقام سريعة في الأعلى.', 'en' => 'A clean light header, softly tinted cards and quick numbers on top.'],
                 'colors' => ['primary' => '#1F5FA6', 'accent' => '#F2B33D', 'background' => '#F3F7FC'], 'shape' => ['card_radius' => 18, 'button_radius' => 14, 'elevation' => 1], 'header' => 'flat', 'nav' => 'classic',
-                'home' => ['stats', 'programs', 'hours', 'todo', 'scan', 'needs', 'sessions', 'dashboard', 'recommended'],
+                'home' => ['stats', 'programs', 'hours', 'todo', 'scan', 'shortcuts', 'needs', 'sessions', 'dashboard', 'recommended'],
             ],
             'learn' => [
                 'name' => ['ar' => 'بنفسجي تعليمي', 'en' => 'Learning violet'], 'description' => ['ar' => 'ألوان حيوية للتعلّم: البرامج أولاً ثم التقدّم، مع زر مركزي بارز.', 'en' => 'Lively colours for learning: programs first, then progress, with a raised centre button.'],
                 'colors' => ['primary' => '#5B3DF5', 'accent' => '#F5A524', 'background' => '#F5F3FF'], 'shape' => ['card_radius' => 24, 'button_radius' => 16, 'elevation' => 2], 'header' => 'curved', 'nav' => 'center_fab',
-                'home' => ['programs', 'hours', 'todo', 'stats', 'scan', 'needs', 'sessions', 'dashboard', 'recommended'],
+                'home' => ['programs', 'hours', 'todo', 'stats', 'scan', 'shortcuts', 'needs', 'sessions', 'dashboard', 'recommended'],
             ],
             'aqua' => [
                 'name' => ['ar' => 'تركوازي دافئ', 'en' => 'Warm aqua'], 'description' => ['ar' => 'تركوازي مع لمسة خوخية، بطاقات كبيرة مدوّرة وشريط عائم.', 'en' => 'Aqua with a peach touch, large rounded cards and a floating bar.'],
                 'colors' => ['primary' => '#0E8F8A', 'accent' => '#F4A08D', 'background' => '#EEF8F7'], 'shape' => ['card_radius' => 28, 'button_radius' => 18, 'elevation' => 2], 'header' => 'glass', 'nav' => 'floating',
-                'home' => ['hours', 'programs', 'todo', 'stats', 'scan', 'needs', 'sessions', 'dashboard', 'recommended'],
+                'home' => ['hours', 'programs', 'todo', 'stats', 'scan', 'shortcuts', 'needs', 'sessions', 'dashboard', 'recommended'],
             ],
         ];
     }

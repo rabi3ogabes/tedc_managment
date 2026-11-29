@@ -637,3 +637,56 @@ class CourseKitTile extends StatelessWidget {
     );
   }
 }
+
+/// «الموقع على الخريطة» and «الاتجاهات»: where a session is held in the phone's maps app, and the way there from where the
+/// person is now (the maps app starts from the phone's own position). They take no space for a session held online and
+/// for a room whose position is not known.
+class MapsLinks extends ConsumerWidget {
+  const MapsLinks({super.key, required this.roomId, required this.placeId, this.mode = 'in_person', this.onDark = false, this.padding = EdgeInsets.zero});
+
+  /// The room of a session of a group given to the person.
+  MapsLinks.ofSlot({super.key, required Slot slot, this.onDark = false, this.padding = EdgeInsets.zero})
+      : roomId = slot.session.str('room_id'),
+        placeId = slot.session.str('map_place'),
+        mode = slot.session.str('mode');
+
+  final String roomId;
+  final String placeId;
+  final String mode;
+  final bool onDark;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (mode == 'online' || (roomId.isEmpty && placeId.isEmpty)) return const SizedBox.shrink();
+    final at = ref.watch(wayDataProvider).value?.coords(roomId, placeId);
+    if (at == null) return const SizedBox.shrink();
+    final s = context.s;
+    return Padding(
+      padding: padding,
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        ActionPill(key: const ValueKey('maps-place'), icon: Icons.location_on_outlined, label: s.t('work.onMap'), onDark: onDark, onTap: () => launchUrl(placeUri(at.lat, at.lng), mode: LaunchMode.externalApplication)),
+        ActionPill(key: const ValueKey('maps-directions'), icon: Icons.directions_outlined, label: s.t('work.directions'), onDark: onDark, onTap: () => launchUrl(directionsUri(at.lat, at.lng), mode: LaunchMode.externalApplication)),
+      ]),
+    );
+  }
+}
+
+/// «موقع القاعة» for a session known by its own fields (the trainee's home), as [RoomWay] is for a session of a group.
+class SessionWay extends ConsumerWidget {
+  const SessionWay({super.key, required this.sessionId, required this.where, this.mode = 'in_person', this.onDark = false});
+
+  final String sessionId;
+  final ClassroomTarget where;
+  final String mode;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ends = where.endsAt;
+    if (mode == 'online' || !where.hasPlace || (ends != null && ends.isBefore(DateTime.now()))) return const SizedBox.shrink();
+    final WayData? data = ref.watch(wayDataProvider).value;
+    if (data == null || where.find(data)?.target == null) return const SizedBox.shrink();
+    return ActionPill(key: ValueKey('room-way-$sessionId'), icon: Icons.map_outlined, label: context.s.t('work.roomWay'), onDark: onDark, onTap: () => showClassroomSheet(context, where));
+  }
+}
