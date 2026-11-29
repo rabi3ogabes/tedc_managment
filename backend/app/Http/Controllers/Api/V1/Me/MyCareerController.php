@@ -13,6 +13,7 @@ use App\Services\CareerPathEngine;
 use App\Services\EvaluationService;
 use App\Services\KnowledgeTransferService;
 use App\Services\PdService;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -127,7 +128,7 @@ class MyCareerController extends MeController
     {
         $q = trim((string) $request->query('q'));
         abort_if(mb_strlen($q) < 2, 422);
-        $rows = Employee::with('user:id,name,name_ar', 'school:id,name_ar,name_en')->where('id', '!=', $this->employee()->id)->whereHas('user', fn ($u) => $u->whereLike('name', "%{$q}%")->orWhereLike('name_ar', "%{$q}%"))->limit(15)->get();
+        $rows = Employee::with('user:id,name,name_ar', 'school:id,name_ar,name_en')->where('id', '!=', $this->employee()->id)->whereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], $q))->limit(15)->get();
 
         return response()->json(['data' => $rows->map(fn ($e) => ['id' => $e->id, 'name' => $e->user?->displayName(), 'school' => $e->school?->translate('name')])->values()]);
     }

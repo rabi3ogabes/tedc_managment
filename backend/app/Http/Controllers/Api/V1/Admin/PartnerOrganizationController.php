@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\PartnerOrganization;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -16,7 +17,7 @@ class PartnerOrganizationController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         return JsonResource::collection(PartnerOrganization::withCount('trainers')
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => ArabicSearch::where($q, ['name_ar', 'name_en'], (string) $t))
             ->when($request->query('type'), fn ($q, $v) => $q->where('type', $v))
             ->orderBy('name_ar')->paginate($this->perPage($request, 50)));
     }

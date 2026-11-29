@@ -9,6 +9,7 @@ use App\Models\ProgramInstrument;
 use App\Models\TrainingKit;
 use App\Models\User;
 use App\Services\EvaluationService;
+use App\Support\ArabicSearch;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -34,7 +35,7 @@ class ProgramInstruments
     public function kitOptions(?string $deliveryMode = null, ?string $q = null): array
     {
         return TrainingKit::with(['files:id,kit_id,name,category,kind'])->whereIn('status', [TrainingKit::APPROVED, TrainingKit::PUBLISHED])
-            ->when($q, fn ($b) => $b->where(fn ($w) => $w->where('title_ar', 'like', "%$q%")->orWhere('title_en', 'like', "%$q%")->orWhere('code', 'like', "%$q%")))
+            ->when($q, fn ($b) => $b->where(fn ($w) => ArabicSearch::where($w, ['title_ar', 'title_en'], $q)->orWhereLike('code', "%{$q}%")))
             ->orderBy('title_ar')->limit(200)->get()->map(fn (TrainingKit $k) => $this->kitRow($k, $deliveryMode))
             ->sortBy([['matches', 'desc'], ['title_ar', 'asc']])->values()->all();
     }
