@@ -96,6 +96,7 @@ use App\Http\Controllers\Api\V1\Admin\ProgramCatalogSettingsController;
 use App\Http\Controllers\Api\V1\Admin\ProgramController;
 use App\Http\Controllers\Api\V1\Admin\ProgramGrantController;
 use App\Http\Controllers\Api\V1\Admin\ProgramInstrumentController;
+use App\Http\Controllers\Api\V1\Admin\ProgramPanelController;
 use App\Http\Controllers\Api\V1\Admin\ProgramScheduleController;
 use App\Http\Controllers\Api\V1\Admin\ProgramStructureController;
 use App\Http\Controllers\Api\V1\Admin\ProgramSurveyController;
@@ -1056,6 +1057,8 @@ Route::prefix('v1')->group(function () {
                 Route::get('programs/{program}', [ProgramController::class, 'show']);
                 Route::get('programs/{program}/sessions', [SessionController::class, 'index']);
                 Route::get('programs/{program}/instruments', [ProgramInstrumentController::class, 'show']);
+                // The programme's side panel: its trainees in numbers, everyone who trains it and its kits, with what the person may change.
+                Route::get('programs/{program}/panel', [ProgramPanelController::class, 'show']);
                 Route::get('programs/{program}/materials', [MaterialController::class, 'index']);
                 Route::get('programs/{program}/tasks', [TaskController::class, 'index']);
                 Route::get('programs/{program}/eligibility-rules', [EligibilityRuleController::class, 'index']);
@@ -1072,6 +1075,13 @@ Route::prefix('v1')->group(function () {
                 Route::post('programs', [ProgramController::class, 'store']);
                 Route::put('programs/{program}', [ProgramController::class, 'update']);
                 Route::put('programs/{program}/instruments', [ProgramInstrumentController::class, 'update']);
+                // One trainer or one kit at a time, from the programme's side panel (the programme form sets the whole list).
+                Route::post('programs/{program}/trainers', [ProgramPanelController::class, 'addTrainer']);
+                Route::patch('programs/{program}/trainers/{trainer}', [ProgramPanelController::class, 'updateTrainer']);
+                Route::delete('programs/{program}/trainers/{trainer}', [ProgramPanelController::class, 'removeTrainer']);
+                Route::post('programs/{program}/kits', [ProgramPanelController::class, 'addKit']);
+                Route::patch('programs/{program}/kits/{kit}', [ProgramPanelController::class, 'updateKit']);
+                Route::delete('programs/{program}/kits/{kit}', [ProgramPanelController::class, 'removeKit']);
                 Route::patch('programs/{program}/status', [ProgramController::class, 'updateStatus']);
                 Route::post('programs/{program}/cover', [ProgramController::class, 'uploadCover']);
                 Route::delete('programs/{program}', [ProgramController::class, 'destroy']);
@@ -1165,6 +1175,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('programs/{program}/nominations', [RegistrationController::class, 'nominate']);
                 // Adding trainees to a group: by employee number or from a school's staff — target audience only.
                 Route::get('groups/{group}/trainee-candidates', [GroupTraineeController::class, 'candidates']);
+                Route::get('groups/{group}/trainee-search', [GroupTraineeController::class, 'search'])->middleware('throttle:120,1');
                 Route::post('groups/{group}/trainees/check', [GroupTraineeController::class, 'check']);
                 Route::post('groups/{group}/trainees', [GroupTraineeController::class, 'store']);
                 Route::get('programs/{program}/candidates', [RegistrationController::class, 'candidates']);

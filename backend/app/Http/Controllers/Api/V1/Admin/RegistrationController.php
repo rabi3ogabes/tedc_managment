@@ -15,6 +15,7 @@ use App\Services\BulkImportService;
 use App\Services\Programs\ProgramAnnouncer;
 use App\Services\RecommendationEngine;
 use App\Services\RegistrationService;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -37,7 +38,7 @@ class RegistrationController extends Controller
             ->when($request->query('source'), fn ($q, $s) => $q->where('source', $s))
             ->when($request->query('certificate_status'), fn ($q, $s) => $q->where('certificate_status', $s))
             ->when($request->query('q'), fn ($q, $term) => $q->whereHas('employee', fn ($e) => $e->whereLike('employee_no', "%{$term}%")
-                ->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$term}%")->orWhereLike('name_ar', "%{$term}%"))))
+                ->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], (string) $term))))
             ->latest();
 
         return RegistrationResource::collection($query->paginate($this->perPage($request, 25)));

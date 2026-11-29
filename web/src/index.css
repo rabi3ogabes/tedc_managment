@@ -178,6 +178,15 @@ body { text-rendering: optimizeLegibility; }
 .help-scrim { animation: help-scrim-in 220ms cubic-bezier(.22, 1, .36, 1) both; }
 @media (prefers-reduced-motion: reduce) { .help-drawer, .help-scrim { animation-duration: 1ms; } }
 
+/* A window that opens from the end side over the page it belongs to (ui/Drawer): the same entrance as the help window. */
+.side-sheet { animation: help-in-ltr 320ms cubic-bezier(.22, 1, .36, 1) both; }
+[dir="rtl"] .side-sheet { animation-name: help-in-rtl; }
+.side-sheet-scrim { animation: help-scrim-in 220ms cubic-bezier(.22, 1, .36, 1) both; }
+/* A row that has just been added to a list in the window says so once, then settles. */
+@keyframes sheet-row-in { from { background-color: var(--color-gold-100); } }
+.sheet-row-new { animation: sheet-row-in 1.6s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .side-sheet, .side-sheet-scrim, .sheet-row-new { animation-duration: 1ms; } }
+
 /* Home page «رحلة تدريبية داخل المركز»: the two floors drift gently, a band of light crosses a floor when the trainee arrives on it, and the stairs flow while he climbs them. */
 @keyframes cj-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
 @keyframes cj-sweep { from { transform: translateX(-110%); } to { transform: translateX(110%); } }

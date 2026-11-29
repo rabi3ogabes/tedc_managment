@@ -11,6 +11,7 @@ use App\Models\Trainer;
 use App\Models\TrainingKit;
 use App\Services\Communication\AnnouncementLifecycle;
 use App\Services\Kits\KitAccess;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -48,13 +49,13 @@ class SearchController extends Controller
         if ($wants('people') && $user->hasPermission('employees.view')) {
             $scope = $this->scope();
             $rows = $scope->constrainEmployees(Employee::with(['user:id,name,name_ar', 'school:id,name_ar,name_en'])->where(fn ($w) => $w->whereLike('employee_no', $like)
-                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $like)->orWhereLike('name_ar', $like))))->limit(self::LIMIT)->get();
+                ->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], $q))))->limit(self::LIMIT)->get();
             $groups[] = ['type' => 'people', 'items' => $rows->map(fn (Employee $e) => [
                 'id' => $e->id, 'title' => $e->user?->displayName() ?? $e->employee_no, 'subtitle' => trim($e->employee_no.' · '.($e->school?->translate('name') ?? ''), ' ·'), 'url' => "/admin/employees/{$e->id}",
             ])->all()];
         }
         if ($wants('trainers') && ($user->hasPermission('programs.view') || $user->hasPermission('trainers.manage'))) {
-            $rows = Trainer::where(fn ($w) => $w->whereLike('name_ar', $like)->orWhereLike('name_en', $like))->limit(self::LIMIT)->get();
+            $rows = ArabicSearch::where(Trainer::query(), ['name_ar', 'name_en'], $q)->limit(self::LIMIT)->get();
             $groups[] = ['type' => 'trainers', 'items' => $rows->map(fn (Trainer $t) => ['id' => $t->id, 'title' => $t->translate('name'), 'subtitle' => $t->organization, 'url' => '/admin/trainers'])->all()];
         }
         if ($wants('kits') && $user->hasPermission('kits.view')) {

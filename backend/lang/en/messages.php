@@ -61,7 +61,7 @@ return [
     ],
     'training_day' => ['outside' => 'A session must fall within the training day (:from to :to).', 'order' => 'The day must end after it starts.'],
     'groups' => [
-        'number_not_found' => 'No employee has the number :no.', 'already_in_group' => 'The trainee is already in this group.', 'registered_elsewhere' => 'The trainee is already in the group :group of this program; move them from the Participants tab.', 'not_in_audience' => 'Not in the program\'s target audience.',
+        'inactive_employee' => 'This employee is not active in the staff register.', 'number_not_found' => 'No employee has the number :no.', 'already_in_group' => 'The trainee is already in this group.', 'registered_elsewhere' => 'The trainee is already in the group :group of this program; move them from the Participants tab.', 'not_in_audience' => 'Not in the program\'s target audience.',
         'closed_for_move' => 'A trainee cannot be moved to a cancelled or completed group.', 'full' => 'The group :group has no seat left.',
         'duplicate_title' => 'This programme already has a group named :title.', 'last_group' => 'The programme\'s only group cannot be deleted; every programme keeps at least one.',
         'emergency_reason' => 'Write why this group is an emergency (unplanned) one.', 'invalid_transition' => 'The group cannot move from “:from” to “:to”.', 'reason_required' => 'A reason is required for this change.',
@@ -245,6 +245,7 @@ return [
         'busy' => 'Trainer ":trainer" already has another session at this time.',
     ],
     'program_schedule' => ['session' => 'Session :n:'],
+    'program_panel' => ['kit_not_approved' => 'The kit “:kit” is not approved yet; a kit joins a programme once it is approved.'],
     'program_catalog' => ['prefix_taken' => 'That code prefix is already used by another type; give each type its own prefix.'],
     'program_builder' => [
         'nomination_note' => 'Automatic nomination within the program target audience.',

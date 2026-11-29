@@ -9,6 +9,7 @@ use App\Models\Certificate;
 use App\Models\Program;
 use App\Models\Registration;
 use App\Services\CertificateService;
+use App\Support\ArabicSearch;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,7 +79,7 @@ class CertificateController extends Controller
             ->when($request->input('to'), fn ($q, $d) => $q->where('issued_at', '<=', Carbon::parse($d)->endOfDay()))
             ->when($request->input('q'), fn ($q, $term) => $q->where(fn ($w) => $w->whereLike('certificate_no', "%{$term}%")
                 ->orWhereHas('employee', fn ($e) => $e->whereLike('employee_no', "%{$term}%")
-                    ->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$term}%")->orWhereLike('name_ar', "%{$term}%")->orWhereLike('email', "%{$term}%")))));
+                    ->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], (string) $term)->orWhereLike('email', "%{$term}%")))));
     }
 
     public function requirements(Registration $registration): JsonResponse

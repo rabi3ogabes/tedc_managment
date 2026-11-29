@@ -11,6 +11,7 @@ use App\Models\Skill;
 use App\Models\Trainer;
 use App\Services\FileStorage;
 use App\Services\TrainerService;
+use App\Support\ArabicSearch;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class TrainerController extends Controller
             ->pluck('trainer_id') : collect();
 
         $trainers = Trainer::with(['school:id,name_ar,name_en', 'partner:id,name_ar,name_en,type'])->withCount(['programs', 'sessions'])
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name_ar', "%{$t}%")->orWhereLike('name_en', "%{$t}%")->orWhereLike('organization', "%{$t}%")->orWhereLike('email', "%{$t}%")))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => ArabicSearch::where($w, ['name_ar', 'name_en', 'organization'], (string) $t)->orWhereLike('email', "%{$t}%")))
             ->when($request->query('source'), fn ($q, $v) => $q->whereIn('source', explode(',', $v)))
             ->when($request->query('school_id'), fn ($q, $v) => $q->where('school_id', $v))
             ->when($request->query('partner_id'), fn ($q, $v) => $q->where('partner_id', $v))
@@ -74,7 +75,7 @@ class TrainerController extends Controller
             ->where('status', 'active')
             ->when($request->query('school_id'), fn ($q, $v) => $q->where('school_id', $v))
             ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('employee_no', "%{$t}%")->orWhereLike('specialization', "%{$t}%")
-                ->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$t}%")->orWhereLike('name_ar', "%{$t}%")->orWhereLike('email', "%{$t}%"))))
+                ->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], (string) $t)->orWhereLike('email', "%{$t}%"))))
             ->orderBy('employee_no')->limit(30)->get();
         $taken = Trainer::whereIn('employee_id', $employees->pluck('id'))->pluck('id', 'employee_id');
 

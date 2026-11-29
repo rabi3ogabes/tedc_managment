@@ -1,4 +1,4 @@
-import { Award, FileSpreadsheet, Pencil } from 'lucide-react'
+import { Award, FileSpreadsheet, Pencil, UsersRound } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -22,6 +22,7 @@ import AssessmentsTab from './program/AssessmentsTab'
 import EvaluationTab from './program/EvaluationTab'
 import PassingTab from './program/PassingTab'
 import GroupsTab from './program/GroupsTab'
+import ProgramPanel from './program/panel/ProgramPanel'
 import StaffTab from './program/StaffTab'
 import StructureTab from './program/StructureTab'
 import SurveyTab from './program/SurveyTab'
@@ -37,6 +38,8 @@ export default function ProgramManage() {
   const [search] = useSearchParams()
   const [tab, setTab] = useState<Tab>((search.get('tab') as Tab | null) ?? 'groups')
   const [notice, setNotice] = useState<string | null>(null)
+  // The side panel (trainees, trainers, kits): a link with ?panel=1 opens the page with it.
+  const [panel, setPanel] = useState(search.get('panel') !== null)
   const { data, isLoading, error, refetch } = useGet<{ data: Program }>(`/admin/programs/${id}`)
   if (isLoading) return <Spinner />
   if (error || !data) return <ErrorState error={error} onRetry={refetch} />
@@ -57,10 +60,11 @@ export default function ProgramManage() {
         title={p.title}
         subtitle={<span className="flex flex-wrap items-center gap-2"><span dir="ltr" className="font-mono">{p.code}</span><StatusBadge status={p.status} /><Badge color="gold">{fmt.number(p.seats_taken ?? 0)} / {fmt.number(p.capacity)} {t('common.seats')}</Badge><span>{fmt.date(p.start_date)} – {fmt.date(p.end_date)}</span></span>}
         actions={<>
+          <Button icon={<UsersRound className="size-4" />} onClick={() => setPanel(true)}>{t('pp.open')}</Button>
           {can('reports.view') && <Button variant="outline" icon={<FileSpreadsheet className="size-4" />} onClick={() => downloadFile(`/admin/reports/programs/${p.id}`, `program-${p.code}.xlsx`)}>{t('admin.programs.exportReport')}</Button>}
           {can('certificates.issue') && <Button variant="outline" icon={<Award className="size-4" />} onClick={issueAll}>{t('admin.programs.issueAll')}</Button>}
           {can('pricing.manage') && payments && <Button variant="outline" to={`/admin/programs/${p.id}/pricing`}>{t('pay.nav.pricing')}</Button>}
-          {can('programs.manage') && <Button to={`/admin/programs/${p.id}/edit`} icon={<Pencil className="size-4" />}>{t('common.edit')}</Button>}
+          {can('programs.manage') && <Button to={`/admin/programs/${p.id}/edit`} variant="outline" icon={<Pencil className="size-4" />}>{t('common.edit')}</Button>}
         </>}
       />
       {notice && <div className="mb-4 rounded-xl bg-gold-100 p-3 text-sm text-navy-900">{notice}</div>}
@@ -100,6 +104,7 @@ export default function ProgramManage() {
       {tab === 'survey' && <SurveyTab program={p} />}
       {tab === 'impact' && <ImpactTab program={p} />}
       {tab === 'staff' && can('program_grants.manage') && <StaffTab programId={p.id} />}
+      <ProgramPanel programId={panel ? p.id : null} onClose={() => setPanel(false)} page={false} />
     </>
   )
 }

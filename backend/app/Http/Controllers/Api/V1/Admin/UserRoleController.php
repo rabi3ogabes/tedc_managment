@@ -12,6 +12,7 @@ use App\Models\RoleUser;
 use App\Models\School;
 use App\Models\SchoolGroup;
 use App\Models\User;
+use App\Support\ArabicSearch;
 use App\Support\ScopeLabel;
 use App\Support\WriteAction;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,7 @@ class UserRoleController extends Controller
         $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
 
         return response()->json(['data' => User::with('roles:id,slug,name_ar,name_en')->where('status', 'active')
-            ->where(fn ($w) => $w->whereLike('name', $like)->orWhereLike('name_ar', $like)->orWhereLike('email', $like))
+            ->where(fn ($w) => ArabicSearch::where($w, ['name', 'name_ar'], $q)->orWhereLike('email', $like))
             ->orderBy('name')->limit(10)->get()->map(fn (User $u) => ['id' => $u->id, 'name' => $u->displayName(), 'email' => $u->email, 'roles' => $u->roles->map(fn ($r) => app()->getLocale() === 'ar' ? $r->name_ar : $r->name_en)->all()])]);
     }
 

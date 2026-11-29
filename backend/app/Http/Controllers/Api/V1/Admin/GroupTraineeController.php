@@ -13,6 +13,7 @@ use App\Services\AnnualHoursService;
 use App\Services\Eligibility\EligibilityEngine;
 use App\Services\Programs\ProgramAnnouncer;
 use App\Services\RegistrationService;
+use App\Support\ArabicSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -25,6 +26,9 @@ use Illuminate\Support\Collection;
  */
 class GroupTraineeController extends Controller
 {
+    /** How many people one search of the side panel answers with. */
+    private const SEARCH_LIMIT = 12;
+
     public function __construct(private readonly RegistrationService $registrations, private readonly AnnualHoursService $hours, private readonly EligibilityEngine $eligibility) {}
 
     /** The school's staff who are in the target audience and not yet in the program, with how many were left out and why. */
@@ -36,7 +40,7 @@ class GroupTraineeController extends Controller
         $q = trim((string) ($data['q'] ?? ''));
 
         $all = Employee::with(['user:id,name,name_ar', 'school:id,name_ar,name_en', 'jobTitle'])->where('status', 'active')->where('school_id', $data['school_id'])
-            ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->whereLike('employee_no', "%{$q}%")->orWhereHas('user', fn ($u) => $u->whereLike('name', "%{$q}%")->orWhereLike('name_ar', "%{$q}%"))))
+            ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->whereLike('employee_no', "%{$q}%")->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], $q))))
             ->orderBy('employee_no')->limit(800)->get();
         $taken = $this->taken($program->id);
 
@@ -60,6 +64,40 @@ class GroupTraineeController extends Controller
         return response()->json(['data' => $eligible->map(fn (Employee $e) => $this->row($e, $hours))->values(), 'meta' => [
             'school' => School::whereKey($data['school_id'])->first()?->translate('name'), 'staff' => $all->count(), 'in_audience' => $eligible->count(), 'outside_audience' => $outside, 'already_registered' => $registered, 'year' => $hours['year'],
         ]]);
+    }
+
+    /**
+     * Finds people by name or employee number wherever they work, for the programme's side panel. Nobody is left out
+     * of the answer: a person who cannot be added is shown with the reason (already registered, outside the target
+     * audience, no seat left), so «I cannot find them» always has an answer on the screen.
+     */
+    public function search(Request $request, TrainingGroup $group): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']]);
+        $q = trim($data['q']);
+        $number = str_replace('%', '', ArabicSearch::fold($q));
+        if (ArabicSearch::words($q) === []) {
+            return response()->json(['data' => [], 'meta' => ['year' => $this->hours->lastYearHours([])['year'], 'more' => false]]);
+        }
+        $found = Employee::with(['user:id,name,name_ar', 'school:id,name_ar,name_en', 'jobTitle'])
+            ->tap(fn ($b) => $this->scope()->constrainEmployees($b))
+            ->where(fn ($w) => $w->whereLike('employee_no', "%{$number}%")
+                // A number is a number: it does not go looking through names.
+                ->unless(ctype_digit($number), fn ($x) => $x->orWhereHas('user', fn ($u) => ArabicSearch::where($u, ['name', 'name_ar'], $q))))
+            ->orderByRaw("case when status = 'active' then 0 else 1 end")->orderBy('employee_no')->limit(self::SEARCH_LIMIT + 1)->get();
+        $more = $found->count() > self::SEARCH_LIMIT;
+        $found = $found->take(self::SEARCH_LIMIT);
+        $taken = $this->taken($group->program_id);
+        $hours = $this->hours->lastYearHours($found->pluck('id')->all());
+        $centre = $this->isCenterStaff();
+
+        return response()->json(['data' => $found->map(function (Employee $e) use ($group, $taken, $hours, $centre) {
+            $verdict = $e->status === 'active' ? $this->verdict($e, $group, $taken)
+                : ['in_audience' => false, 'failures' => [], 'can_add' => false, 'reason' => 'inactive', 'message' => __('messages.groups.inactive_employee')];
+
+            // The centre may add somebody from outside the target audience as an exception it writes the reason for; nobody else may.
+            return $this->row($e, $hours) + $verdict + ['can_override' => $centre && $verdict['reason'] === 'not_in_target_audience'];
+        })->values(), 'meta' => ['year' => $hours['year'], 'more' => $more]]);
     }
 
     /** Looks up employee numbers: who each is, whether they are in the target audience (and if not, why not), and whether they can be added now. */
