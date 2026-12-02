@@ -1,0 +1,1 @@
+var e=/[ً-ٰٕـ]/g,t={أ:`ا`,إ:`ا`,آ:`ا`,ٱ:`ا`,ى:`ي`,ی:`ي`,ئ:`ي`,ؤ:`و`,ة:`ه`,ک:`ك`},n=`٠١٢٣٤٥٦٧٨٩`;function r(r){return r.replace(e,``).replace(/[أإآٱىیئؤةک]/g,e=>t[e]).replace(/[٠-٩]/g,e=>String(n.indexOf(e))).replace(/\s+/g,` `).trim().toLowerCase()}function i(e,t){let n=r(e);return r(t).split(` `).filter(Boolean).every(e=>n.includes(e))}export{i as t};
