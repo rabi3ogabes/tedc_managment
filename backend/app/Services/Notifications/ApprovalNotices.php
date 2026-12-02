@@ -15,6 +15,7 @@ use App\Models\TrainingGroup;
 use App\Models\User;
 use App\Services\NotificationService;
 use App\Support\AccessScope;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -321,6 +322,52 @@ class ApprovalNotices
             ],
             'rows' => $out->all(),
             'waiting' => $this->waitingFor($people->whereNull('digest_id'), $groups),
+        ];
+    }
+
+    /**
+     * «سجل الإشعارات» of the menu: every programme whose people were approved, the one with the newest approval first,
+     * each with how many were told, how many read it, how many could not be told and how many still wait to reach the
+     * supervisor. The counts are made by the database, so a year of approvals is one grouped read; the programme's
+     * own log (log()) has the people.
+     *
+     * @return array{summary: array<string, int>, programs: list<array<string, mixed>>}
+     */
+    public function overview(?User $by = null, int $limit = 200): array
+    {
+        $this->write();
+        $query = DB::table('approval_notices as a')->leftJoin('notifications as n', 'n.id', '=', 'a.notification_id');
+        // Somebody whose reach is a school or a department counts their own people, as in a programme's log.
+        if ($by && ! ($scope = AccessScope::current($by))->isMinistryWide()) {
+            $mine = $scope->constrainEmployees(Employee::query())->whereNotNull('user_id')->select('user_id');
+            $query->where(fn ($w) => $w->whereNull('a.user_id')->orWhere('a.user_id', $by->id)->orWhereIn('a.user_id', $mine));
+        }
+        $count = fn (string $when) => "sum(case when {$when} then 1 else 0 end)";
+        $rows = $query->groupBy('a.program_id')->orderByDesc('last_at')->selectRaw(
+            'a.program_id, max(a.updated_at) as last_at, '
+            .$count('a.role = ?').' as trainees, '.$count('a.role = ?').' as trainers, '.$count('a.role = ?').' as supervisor_notices, '
+            .$count('a.outcome = ?').' as notified, '.$count('a.outcome <> ?').' as not_notified, '
+            .$count('n.read_at is not null').' as seen, '.$count('a.role <> ? and a.digest_id is null').' as unreported',
+            [ApprovalNotice::TRAINEE, ApprovalNotice::TRAINER, ApprovalNotice::SUPERVISOR, ApprovalNotice::NOTIFIED, ApprovalNotice::NOTIFIED, ApprovalNotice::SUPERVISOR],
+        )->get();
+        $programs = Program::whereIn('id', $rows->take($limit)->pluck('program_id'))->get(['id', 'code', 'title_ar', 'title_en', 'status', 'start_date', 'end_date'])->keyBy('id');
+        $en = app()->getLocale() === 'en';
+
+        return [
+            'summary' => [
+                'programs' => $rows->count(), 'notified' => (int) $rows->sum('notified'), 'read' => (int) $rows->sum('seen'),
+                'not_notified' => (int) $rows->sum('not_notified'), 'unreported' => (int) $rows->sum('unreported'),
+            ],
+            'programs' => $rows->take($limit)->map(function (object $r) use ($programs, $en) {
+                $p = $programs->get($r->program_id);
+
+                return $p ? [
+                    'id' => $p->id, 'code' => $p->code, 'title' => $en ? ($p->title_en ?: $p->title_ar) : ($p->title_ar ?: $p->title_en), 'status' => $p->status,
+                    'trainees' => (int) $r->trainees, 'trainers' => (int) $r->trainers, 'supervisor_notices' => (int) $r->supervisor_notices,
+                    'notified' => (int) $r->notified, 'read' => (int) $r->seen, 'not_notified' => (int) $r->not_notified, 'unreported' => (int) $r->unreported,
+                    'last_at' => $r->last_at ? Carbon::parse($r->last_at)->toIso8601String() : null,
+                ] : null;
+            })->filter()->values()->all(),
         ];
     }
 

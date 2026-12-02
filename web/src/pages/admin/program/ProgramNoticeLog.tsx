@@ -7,7 +7,6 @@ import { Segmented } from '@/components/ui/Segmented'
 import { useGet } from '@/hooks/useApi'
 import { fmt, intlLocale } from '@/lib/format'
 import { relativeTime } from '@/lib/relativeTime'
-import type { Program } from '@/lib/types'
 import DeliveriesTab from '../communication/DeliveriesTab'
 
 type Channel = { channel: string; status: string; reason: string | null; at: string | null }
@@ -28,7 +27,7 @@ const ROLE_ICON = { trainee: Users, trainer: GraduationCap, supervisor: ShieldCh
 const CHANNEL_ICON: Record<string, typeof Mail> = { in_app: MonitorSmartphone, push: Smartphone, email: Mail, sms: MessageSquare, teams: MessageSquare }
 const tone = (status: string) => (status === 'read' ? 'green' : status === 'delivered' || status === 'sent' ? 'navy' : status === 'failed' ? 'red' : status === 'queued' ? 'gold' : 'gray') as 'green' | 'navy' | 'red' | 'gold' | 'gray'
 
-function Tile({ icon, label, value, className }: { icon: ReactNode; label: string; value: number; className: string }) {
+export function Tile({ icon, label, value, className }: { icon: ReactNode; label: string; value: number; className: string }) {
   return (
     <div className={clsx('flex min-w-0 flex-1 basis-40 items-center gap-3 rounded-2xl px-3.5 py-3 ring-1 ring-inset', className)}>
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/80">{icon}</span>
@@ -43,10 +42,10 @@ function Tile({ icon, label, value, className }: { icon: ReactNode; label: strin
  * every few seconds, so an approval made in another window shows here without a refresh. Under it, every notification
  * of the programme, of any kind.
  */
-export default function ProgramNoticeLog({ program }: { program: Program }) {
+export default function ProgramNoticeLog({ programId }: { programId: string }) {
   const { t } = useTranslation()
   const [show, setShow] = useState<Show>('all')
-  const res = useGet<{ data: Log }>(`/admin/programs/${program.id}/approval-notices`, undefined, { staleTime: 0, refetchInterval: EVERY_MS })
+  const res = useGet<{ data: Log }>(`/admin/programs/${programId}/approval-notices`, undefined, { staleTime: 0, refetchInterval: EVERY_MS })
   if (res.isLoading) return <Spinner />
   if (res.error || !res.data) return <ErrorState error={res.error} onRetry={() => void res.refetch()} />
   const log = res.data.data
@@ -131,7 +130,7 @@ export default function ProgramNoticeLog({ program }: { program: Program }) {
       <div>
         <h3 className="mb-1 font-bold text-navy-900">{t('noticeLog.everything')}</h3>
         <p className="mb-3 text-sm text-slate-600">{t('noticeLog.everythingHint')}</p>
-        <DeliveriesTab initial={{ program_id: program.id }} live />
+        <DeliveriesTab initial={{ program_id: programId }} live />
       </div>
     </div>
   )

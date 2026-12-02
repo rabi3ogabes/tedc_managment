@@ -51,7 +51,19 @@ and nobody else reads it.
 
 ## The log — «سجل الإشعارات»
 
-Programme page → «الاستبيان والإشعارات» → «سجل الإشعارات» (for whoever holds `notifications.reports`).
+Two ways in, for whoever holds `notifications.reports`:
+
+- **The side menu → «سجل الإشعارات»** (`/admin/notification-log`, under «التحليلات والذكاء», after «مركز التواصل»).
+  It opens on the programmes whose people were approved, the newest approval first: five counts for all of them
+  (programmes, told, read, not told, waiting to reach the supervisor), then one row a programme with its own counts.
+  A search by name or code (read however it is typed) and three views — all, «فيها من لم يُشعَر», «بانتظار إبلاغ
+  المشرف» — narrow the list. A row opens that programme's log, described below, with «كل البرامج» to go back and a
+  link to the programme's page. The second part, «كل الإشعارات», is every notification the platform sent, of any
+  kind. The list reads itself again every 10 seconds; the part and the programme are kept in the address
+  (`?part=all`, `?program=`). The page only shows things: it has nothing to add, edit or delete.
+- **A programme's page → «الاستبيان والإشعارات» → «سجل الإشعارات»**: the same log, of that programme.
+
+The log of a programme:
 
 - **Four counts:** told, read the notice, not told, waiting to reach the supervisor.
 - **Each person:** the trainee, the trainer or the supervisor, the notice they were sent, and a chip per channel with
@@ -76,6 +88,9 @@ The same per-person push rows appear in the general delivery log (التواصل
   `notification_id`, `outcome` (notified | no_account | switched_off), `digest_id` (the supervisor's notice that
   reported the row), `meta`.
 - `GET /admin/programs/{program}/approval-notices` → `summary`, `rows[]` (with `channels[]`), `waiting[]`, `now`.
+- `GET /admin/notifications/approval-notices` → `summary` (programs, notified, read, not_notified, unreported),
+  `programs[]` (the newest approval first, each with its counts and `last_at`), `now`. One grouped read; somebody
+  whose reach is a school or a department counts their own people, as in a programme's log.
 - `GET /admin/notifications/deliveries?program_id=` — the delivery log of one programme.
 - `PushDispatcher::dispatch(..., notificationIds:)` writes a `push` row in `notification_deliveries` per person.
 - `PushSettings::CATEGORIES` gains `program` and `trainer`. The notice of a group given to a supervisor is now
@@ -85,6 +100,7 @@ The same per-person push rows appear in the general delivery log (التواصل
 
 ## Screen
 
+`web/src/pages/admin/NotificationLog.tsx` (the menu's page; its button is in `components/admin/menuCatalog.ts`);
 `web/src/pages/admin/program/ProgramNoticeLog.tsx`; `communication/DeliveriesTab.tsx` takes a programme and reads
 itself again; words under `noticeLog.*` (`i18n/structure.ts`).
 
@@ -93,10 +109,11 @@ programme's groups to open a new one.
 
 ## Tests
 
-`ApprovalNoticesTest` (7): the three notices and that each reaches its own person only; one notice for approvals made
+`ApprovalNoticesTest` (8): the three notices and that each reaches its own person only; one notice for approvals made
 together or a moment apart, a new one later; who could not be told, the log and its channels, and that a trainee may
 not read it; approvals waiting for a supervisor; a draft programme and a cancelled place; a group set up before the
-log; the phone's kinds, a push written per person, and the delivery log of one programme.
+log; the phone's kinds, a push written per person, and the delivery log of one programme; the menu's list of programmes
+with their counts, the newest first, closed to a trainee.
 `GroupPeopleChangesTest`: saving the programme leaves the group's supervisor.
 
 ## Not in this change
