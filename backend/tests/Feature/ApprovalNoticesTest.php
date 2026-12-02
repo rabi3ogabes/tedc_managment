@@ -225,6 +225,33 @@ class ApprovalNoticesTest extends TestCase
         $this->assertSame($before, ApprovalNotice::count());
     }
 
+    public function test_the_menu_log_lists_each_programme_with_its_counts_newest_first(): void
+    {
+        [$admin, $program, $group, $supervisor, $staff] = $this->world();
+        $this->asUser($admin)->addTrainer($program, $this->trainer('مدرب بلا حساب', false));
+        $this->approve($group, [$staff[0], $staff[1]]);
+        AppNotification::where('user_id', $staff[0]->user_id)->where('type', 'program.assigned')->update(['read_at' => now()]);
+
+        // A second programme, approved later and still waiting for a trainer: it leads the list.
+        $otherId = $this->postJson('/api/v1/admin/programs', ['title_ar' => 'برنامج القيادة المدرسية', 'title_en' => 'School leadership', 'total_hours' => 6, 'capacity' => 20,
+            'start_date' => today()->addDays(40)->toDateString(), 'end_date' => today()->addDays(41)->toDateString(), 'groups' => [['title_ar' => 'المجموعة الأولى']]])->assertCreated()->json('data.id');
+        $other = Program::findOrFail($otherId);
+        $other->update(['status' => Program::STATUS_PUBLISHED]);
+        $this->travel(5)->minutes();
+        $this->approve($other->groups()->first(), [$staff[2]]);
+
+        $data = $this->getJson('/api/v1/admin/notifications/approval-notices')->assertOk()->json('data');
+        $this->assertSame(['programs' => 2, 'notified' => 4, 'read' => 1, 'not_notified' => 1, 'unreported' => 1], $data['summary']);
+        $this->assertSame([$other->id, $program->id], array_column($data['programs'], 'id'));
+        [$late, $first] = $data['programs'];
+        $this->assertSame(['برنامج القيادة المدرسية', 1, 0, 0, 1, 0, 0, 1], [$late['title'], $late['trainees'], $late['trainers'], $late['supervisor_notices'], $late['notified'], $late['read'], $late['not_notified'], $late['unreported']]);
+        $this->assertSame([2, 1, 1, 3, 1, 1, 0], [$first['trainees'], $first['trainers'], $first['supervisor_notices'], $first['notified'], $first['read'], $first['not_notified'], $first['unreported']]);
+        $this->assertNotNull($late['last_at']);
+
+        // The log is the administrator's: a trainee may not read it.
+        $this->asUser($staff[0]->user)->getJson('/api/v1/admin/notifications/approval-notices')->assertForbidden();
+    }
+
     public function test_the_phone_is_pushed_for_programme_and_trainer_notices_and_each_push_is_written_down(): void
     {
         // The notices about being given a programme were never pushed: their kind was not among those the phone takes.

@@ -69,6 +69,7 @@ const AttemptResult = lazy(() => import('@/pages/portal/ExamRunner').then((m) =>
 const LiveNow = lazy(() => import('@/pages/admin/LiveNow'))
 const LiveTraining = lazy(() => import('@/pages/admin/LiveTraining'))
 const AttendanceAttempts = lazy(() => import('@/pages/admin/AttendanceAttempts'))
+const NotificationLog = lazy(() => import('@/pages/admin/NotificationLog'))
 const ProfileRequests = lazy(() => import('@/pages/admin/ProfileRequests'))
 const ChatInbox = lazy(() => import('@/pages/admin/ChatInbox'))
 const Profile = lazy(() => import('@/pages/Profile'))
@@ -281,6 +282,7 @@ export default function App() {
           <Route path="live" element={<RequireAuth permission="analytics.view"><LiveNow /></RequireAuth>} />
           <Route path="live-training" element={<RequireAuth permission="live_training.view"><LiveTraining /></RequireAuth>} />
           <Route path="attendance-attempts" element={<RequireAuth permission="attendance.manage"><AttendanceAttempts /></RequireAuth>} />
+          <Route path="notification-log" element={<RequireAuth permission="notifications.reports"><NotificationLog /></RequireAuth>} />
           <Route path="geo" element={<RequireAuth permission="analytics.view"><Geographic /></RequireAuth>} />
           <Route path="ai" element={<AiAssistant />} />
           <Route path="communication" element={<Communication />} />

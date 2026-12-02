@@ -1629,6 +1629,8 @@ Route::prefix('v1')->group(function () {
                 Route::get('notifications/deliveries', [NotificationDeliveriesController::class, 'index']);
                 // Who was told when a programme's people were approved, and who could not be.
                 Route::get('programs/{program}/approval-notices', [NotificationDeliveriesController::class, 'approvals']);
+                // The same across programmes, for «سجل الإشعارات» of the menu.
+                Route::get('notifications/approval-notices', [NotificationDeliveriesController::class, 'approvalsOverview']);
                 Route::get('notifications/deliveries/export', [NotificationDeliveriesController::class, 'export']);
             });
             Route::middleware('permission:cms.manage')->group(function () {
