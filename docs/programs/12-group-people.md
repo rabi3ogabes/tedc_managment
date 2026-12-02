@@ -32,8 +32,36 @@ was nowhere on the page.
   left (withdrawn, cancelled, rejected) are a line under the list and are shown on request. The list of a group is
   fetched when the group comes near the screen, so a programme of many groups does not ask for all of them at once.
 
-Nothing here is a new way to assign anybody, and no right changed: «ترشيح مدرب» and «إضافة متدربين» are where they
-were, and the supervisor is still chosen in «سابر+».
+## Changing them (2026-12-02)
+
+Each block is also where its people are changed. An action is offered to whoever holds the right it always needed;
+no right was added.
+
+| Who | From the block | Right |
+| --- | --- | --- |
+| المشرف | «تعيين مشرف» / «تغيير» opens a search: with nothing typed, the people already close to the group (its supervisor, the programme's coordinator, the supervisors of its sister groups), then a name or an e-mail, read however it is typed. Each is shown with how many groups they already supervise. The bin takes the supervisor away; the coordinator then stands in. | `groups.manage` |
+| المدرب | «إضافة مدرب» adds in one of the two ways the platform has: **مدرب للبرنامج** (at once, and of every group of it) or **ترشيح لهذه المجموعة** (the trainer fills in the assignment form, then it is approved). The bin takes the trainer out however they came, after saying what that undoes. | `programs.manage` for the programme and its timetable, `groups.manage` for a proposal |
+| المتدرب | «إضافة متدربين» as before; on a row, the tick approves somebody who waits and the bin removes (the registration is cancelled, the seat is free again). | `nominations.*` to add, `registrations.manage` to approve and remove |
+
+**Taking a trainer out** undoes, in one step: the place on the programme (so on every group of it), the assignment
+made for this group, and the group's sessions that have not started. **A session already held stays on the trainer's
+record** — it is what they taught — so somebody with only held sessions is still listed and has no bin. The
+confirmation lists exactly which of these apply.
+
+**The supervisor** must be active and hold the role of supervisor, programme coordinator or head of training. They
+are told once («أُسندت إليك مجموعة للإشراف») unless the programme is a draft, cancelled or archived.
+
+**«سابر+» drafts.** What an open draft plans for a group and the group does not have yet (another supervisor,
+trainers for its days) is shown above the blocks as «في سابر+ مسودة لم تُنشر بعد», with a link: it is a plan, not a
+fact, until it is published. A change made on this page is written into the open draft too, since the draft holds
+the whole plan of the group and publishing it would otherwise put back what was just changed.
+
+Server: `GET /admin/groups/{group}/supervisor-search?q=`, `PUT /admin/groups/{group}/supervisor` (`user_id`, or
+`null`), `DELETE /admin/groups/{group}/people/trainers/{trainer}`; each change answers with the group's `people`
+and is written to the audit log (`group_supervisor_set`, `group_supervisor_cleared`, `group_trainer_removed`).
+`people` also carries `planned` and, per trainer, `removal` (`programme`, `assignment`, `upcoming`, `kept`).
+Code: `App\Services\Programs\GroupPeopleChanges`, `GroupPeopleController`; web `GroupPeopleDialogs.tsx`.
+Tests: `GroupPeopleChangesTest` (5).
 
 ## Server
 

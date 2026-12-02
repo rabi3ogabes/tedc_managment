@@ -79,3 +79,20 @@ attendance is not recorded it would be raised in every room.
 * More than 48 trainees in one room are counted but not all drawn.
 * The supervisor is shown as assigned; the system has no check-in for supervisors, so the figure does not mean "in the room".
 * Rooms are drawn in a tidy grid per floor, not on the real floor plan of the centre (the indoor guide at `/map` has that plan).
+
+## A man, a woman (2026-12-02)
+
+A trainee marked present is drawn as a person: **a man in a white thobe and ghutra, a woman in a black abaya and
+shayla**, as the staff record says (a plain figure when it does not say). On «لوحة القاعات» each filled seat of a box
+is a figure, shaded as a small statue, with an amber mark for a late arrival; the seats still expected stay small
+squares, and beyond thirty people the rest are a number. In «المجسّم» the seated figures wear the same: the robe by
+its colour, the head covered, and the agal on a man. The training card draws the figure beside each name of the
+roster.
+
+Somebody who appears between two readings of the board drops into the seat and is announced on the box, **however
+the attendance was taken** — their own scan, or a mark on the attendance sheet, whose time is the start of the
+session and so never looked new before.
+
+Server: `present[]`, `arrivals[]` and the card's `roster[]` carry `gender` (`male`, `female` or `null`). Web:
+`liveTraining/TraineeFigure.tsx` (the figures, drawn once per board and reused), `RoomBoard.tsx`, `scene.ts`.
+Tests: `LiveTrainingTest` (+1).

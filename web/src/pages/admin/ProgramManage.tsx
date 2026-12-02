@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Button, ErrorState, PageHeader, Spinner, StatusBadge, Tabs } from '@/components/ui'
+import { Segmented } from '@/components/ui/Segmented'
 import { useGet } from '@/hooks/useApi'
 import { useFeature } from '@/hooks/useFeature'
 import { api, downloadFile, errorMessage } from '@/lib/api'
@@ -28,7 +29,10 @@ import StructureTab from './program/StructureTab'
 import SurveyTab from './program/SurveyTab'
 import TasksTab from './program/TasksTab'
 
-type Tab = 'participants' | 'sessions' | 'course' | 'remote' | 'rules' | 'tasks' | 'materials' | 'survey' | 'certificates' | 'impact' | 'staff' | 'groups' | 'structure' | 'admission' | 'assessments' | 'passing' | 'evaluation'
+type Tab = 'participants' | 'sessions' | 'course' | 'remote' | 'rules' | 'tasks' | 'materials' | 'survey' | 'certificates' | 'impact' | 'staff' | 'groups' | 'structure' | 'admission' | 'passing'
+/** «الاستبيان والإشعارات» holds three things that used to be three tabs; an old link to one of them still lands on it. */
+type Section = 'survey' | 'evaluation' | 'assessments'
+const MERGED: Section[] = ['survey', 'evaluation', 'assessments']
 
 export default function ProgramManage() {
   const { id } = useParams()
@@ -36,7 +40,9 @@ export default function ProgramManage() {
   const { can } = useAuth()
   const payments = useFeature('payments')
   const [search] = useSearchParams()
-  const [tab, setTab] = useState<Tab>((search.get('tab') as Tab | null) ?? 'groups')
+  const asked = search.get('tab')
+  const [tab, setTab] = useState<Tab>(MERGED.includes(asked as Section) ? 'survey' : (asked as Tab | null) ?? 'groups')
+  const [section, setSection] = useState<Section>(MERGED.includes(asked as Section) ? (asked as Section) : (search.get('section') as Section | null) ?? 'survey')
   const [notice, setNotice] = useState<string | null>(null)
   // The side panel (trainees, trainers, kits): a link with ?panel=1 opens the page with it.
   const [panel, setPanel] = useState(search.get('panel') !== null)
@@ -73,16 +79,14 @@ export default function ProgramManage() {
         { id: 'participants', label: t('admin.programs.participants') },
         { id: 'structure', label: t('structure.tab') },
         ...(can('registrations.view') ? [{ id: 'admission' as const, label: t('admission.tab') }] : []),
-        ...(can('assessments.manage') || can('assessments.grade') || can('assessments.invigilate') ? [{ id: 'assessments' as const, label: t('assess.builder.tab') }] : []),
+        { id: 'survey', label: t('mgmt.notif.survey.tab') },
         ...(can('passing.manage') ? [{ id: 'passing' as const, label: t('passing.tab') }] : []),
-        ...(can('evaluations.manage') || can('evaluation_reports.prepare') || can('impact.view') ? [{ id: 'evaluation' as const, label: t('evalc.tab') }] : []),
         { id: 'sessions', label: t('admin.programs.sessions') },
         { id: 'course', label: t('course.tab') },
         ...(p.delivery_mode !== 'in_person' ? [{ id: 'remote' as const, label: t('studio.tracking.tab') }] : []),
         { id: 'rules', label: t('admin.programs.rules') },
         { id: 'tasks', label: t('admin.programs.tasks') },
         { id: 'materials', label: t('admin.programs.materials') },
-        { id: 'survey', label: t('mgmt.notif.survey.tab') },
         { id: 'certificates', label: t('studio.certs.tab') },
         { id: 'impact', label: t('admin.programs.impact') },
         ...(can('program_grants.manage') ? [{ id: 'staff' as const, label: t('grants.tab') }] : []),
@@ -91,9 +95,7 @@ export default function ProgramManage() {
       {tab === 'groups' && <GroupsTab program={p} />}
       {tab === 'structure' && <StructureTab program={p} />}
       {tab === 'admission' && can('registrations.view') && <AdmissionTab program={p} />}
-      {tab === 'evaluation' && <EvaluationTab program={p} />}
       {tab === 'passing' && can('passing.manage') && <PassingTab program={p} />}
-      {tab === 'assessments' && <AssessmentsTab program={p} />}
       {tab === 'sessions' && <SessionsTab program={p} />}
       {tab === 'course' && <CourseTab program={p} />}
       {tab === 'remote' && <RemoteTab program={p} />}
@@ -101,7 +103,23 @@ export default function ProgramManage() {
       {tab === 'rules' && <RulesTab program={p} />}
       {tab === 'tasks' && <TasksTab program={p} />}
       {tab === 'materials' && <MaterialsTab program={p} />}
-      {tab === 'survey' && <SurveyTab program={p} />}
+      {tab === 'survey' && (() => {
+        // Each part is offered to whoever could open its tab before.
+        const parts: { value: Section; label: string }[] = [
+          { value: 'survey', label: t('mgmt.notif.survey.tab') },
+          ...(can('evaluations.manage') || can('evaluation_reports.prepare') || can('impact.view') ? [{ value: 'evaluation' as const, label: t('evalc.tab') }] : []),
+          ...(can('assessments.manage') || can('assessments.grade') || can('assessments.invigilate') ? [{ value: 'assessments' as const, label: t('assess.builder.tab') }] : []),
+        ]
+        const open = parts.some((x) => x.value === section) ? section : 'survey'
+        return (
+          <div className="space-y-4">
+            {parts.length > 1 && <Segmented<Section> label={t('mgmt.notif.survey.tab')} value={open} onChange={setSection} options={parts} className="max-w-2xl" />}
+            {open === 'survey' && <SurveyTab program={p} />}
+            {open === 'evaluation' && <EvaluationTab program={p} />}
+            {open === 'assessments' && <AssessmentsTab program={p} />}
+          </div>
+        )
+      })()}
       {tab === 'impact' && <ImpactTab program={p} />}
       {tab === 'staff' && can('program_grants.manage') && <StaffTab programId={p.id} />}
       <ProgramPanel programId={panel ? p.id : null} onClose={() => setPanel(false)} page={false} />

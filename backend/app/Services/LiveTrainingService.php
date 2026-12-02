@@ -114,7 +114,7 @@ class LiveTrainingService
             $a = $ctx['records']->get($session->id, collect())->get($r->id);
 
             return [
-                'id' => $r->id, 'name' => $r->employee?->user?->displayName() ?? '—', 'school' => $r->employee?->school?->translate('name'),
+                'id' => $r->id, 'name' => $r->employee?->user?->displayName() ?? '—', 'school' => $r->employee?->school?->translate('name'), 'gender' => self::gender($r->employee?->gender),
                 'status' => $this->rosterStatus($a, $session, $brief['state']),
                 'check_in_at' => $a?->check_in_at?->toIso8601String(), 'check_out_at' => $a?->check_out_at?->toIso8601String(), 'method' => $a?->method,
                 'seat' => $ctx['seats']->get($session->id)['assignments'][$r->id] ?? null,
@@ -202,6 +202,8 @@ class LiveTrainingService
         $records = Attendance::whereIn('program_session_id', $ids)->get()->groupBy('program_session_id')->map(fn ($rows) => $rows->keyBy('registration_id'));
         $checkedIn = $records->flatMap(fn ($rows) => $rows->filter(fn (Attendance $a) => $this->attended($a))->pluck('employee_id'))->unique();
         $names = $withRoster ? collect() : Employee::with('user:id,name,name_ar')->whereIn('id', $checkedIn)->get(['id', 'user_id'])->mapWithKeys(fn (Employee $e) => [$e->id => $e->user?->displayName() ?? '—']);
+        // Whoever is in a room is drawn as a man or as a woman.
+        $genders = Employee::whereIn('id', $checkedIn)->pluck('gender', 'id');
 
         // Seats: a plan made for the session wins over the one made for its group.
         $plans = SeatingPlan::whereIn('session_id', $ids)->orWhere(fn ($q) => $q->whereNull('session_id')->whereIn('group_id', $groupIds))->get();
@@ -235,7 +237,7 @@ class LiveTrainingService
             ->groupBy('for_program');
         $ownKits = TrainingKit::whereIn('program_id', $programIds->diff($kits->keys()))->whereNotIn('status', [TrainingKit::ARCHIVED])->orderByDesc('published_at')->get(['id', 'code', 'title_ar', 'title_en', 'version', 'status', 'program_id'])->groupBy('program_id');
 
-        return compact('multi', 'roster', 'records', 'names', 'seats', 'groupTrainers', 'delivered', 'trainerIn', 'supervisors', 'kits', 'ownKits');
+        return compact('multi', 'roster', 'records', 'names', 'genders', 'seats', 'groupTrainers', 'delivered', 'trainerIn', 'supervisors', 'kits', 'ownKits');
     }
 
     /**
@@ -257,6 +259,7 @@ class LiveTrainingService
         $present = $attended->reject(fn (Attendance $a) => $this->leftEarly($a, $s))->map(fn (Attendance $a) => [
             'id' => $a->registration_id,
             'name' => $ctx['names']->get($a->employee_id) ?? $expected->firstWhere('id', $a->registration_id)?->employee?->user?->displayName() ?? '—',
+            'gender' => self::gender($ctx['genders']->get($a->employee_id)),
             'status' => $a->status === 'late' ? 'late' : 'present',
             'at' => $a->check_in_at?->toIso8601String(),
             'seat' => $seat['assignments'][$a->registration_id] ?? null,
@@ -318,6 +321,16 @@ class LiveTrainingService
         return $s->ends_at->lte($now) ? 'ended' : ($s->starts_at->lte($now) ? 'live' : 'upcoming');
     }
 
+    /** The gender the board draws a person with: 'male', 'female', or null when the staff record does not say. */
+    private static function gender(?string $recorded): ?string
+    {
+        return match (mb_strtolower(trim((string) $recorded))) {
+            'male', 'm', 'ذكر' => 'male',
+            'female', 'f', 'أنثى', 'انثى' => 'female',
+            default => null,
+        };
+    }
+
     private function attended(Attendance $a): bool
     {
         return $a->check_in_at !== null && in_array($a->status, ['present', 'late'], true);
@@ -363,7 +376,7 @@ class LiveTrainingService
                 $s = $bySession[$a->program_session_id];
 
                 return [
-                    'id' => $a->id, 'name' => $ctx['names']->get($a->employee_id) ?? '—', 'status' => $a->status === 'late' ? 'late' : 'present', 'at' => $a->check_in_at->toIso8601String(),
+                    'id' => $a->id, 'name' => $ctx['names']->get($a->employee_id) ?? '—', 'gender' => self::gender($ctx['genders']->get($a->employee_id)), 'status' => $a->status === 'late' ? 'late' : 'present', 'at' => $a->check_in_at->toIso8601String(),
                     'session_id' => $s->id, 'room_id' => $s->training_room_id, 'room' => $s->training_room_id ? $roomNames->get($s->training_room_id) : null, 'program' => $s->program?->translate('title'),
                 ];
             })->values()->all();

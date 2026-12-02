@@ -87,12 +87,14 @@ type Props<T> = {
   defaultMode?: ViewMode
   cardsClassName?: string
   isSelected?: (row: T) => boolean
+  /** Classes of a row's own (a tint, a bar at its start): the same in the table and on a card. */
+  rowClassName?: (row: T) => string | undefined
   /** Pressing anywhere on a row or card opens it. Links, buttons and fields inside keep their own action, and selecting text does not open (opensRow). Give the row a real link too, for the keyboard. */
   onRowClick?: (row: T, event: MouseEvent<HTMLElement>) => void
 }
 
 /** Data list with a luxury card grid and a classic table, switchable by the user. */
-export function DataView<T>({ id, rows, columns, rowKey, loading, emptyText, total, toolbar, defaultMode = 'table', cardsClassName, isSelected, onRowClick }: Props<T>) {
+export function DataView<T>({ id, rows, columns, rowKey, loading, emptyText, total, toolbar, defaultMode = 'table', cardsClassName, isSelected, rowClassName, onRowClick }: Props<T>) {
   const press = onRowClick && ((row: T, event: MouseEvent<HTMLElement>) => { if (opensRow(event.target as Element, window.getSelection()?.toString() ?? '')) onRowClick(row, event) })
   const { t } = useTranslation()
   const [mode, setMode] = useViewMode(id, defaultMode)
@@ -109,9 +111,9 @@ export function DataView<T>({ id, rows, columns, rowKey, loading, emptyText, tot
       </div>
 
       {loading ? <Spinner /> : !rows?.length ? <Empty text={emptyText} /> : mode === 'table' ? (
-        <TableView rows={rows} columns={columns} rowKey={rowKey} isSelected={isSelected} onPress={press} />
+        <TableView rows={rows} columns={columns} rowKey={rowKey} isSelected={isSelected} rowClassName={rowClassName} onPress={press} />
       ) : (
-        <CardsView rows={rows} columns={columns} rowKey={rowKey} className={cardsClassName} isSelected={isSelected} onPress={press} />
+        <CardsView rows={rows} columns={columns} rowKey={rowKey} className={cardsClassName} isSelected={isSelected} rowClassName={rowClassName} onPress={press} />
       )}
     </div>
   )
@@ -119,7 +121,7 @@ export function DataView<T>({ id, rows, columns, rowKey, loading, emptyText, tot
 
 type Press<T> = ((row: T, event: MouseEvent<HTMLElement>) => void) | undefined
 
-function TableView<T>({ rows, columns, rowKey, isSelected, onPress }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; isSelected?: (r: T) => boolean; onPress?: Press<T> }) {
+function TableView<T>({ rows, columns, rowKey, isSelected, rowClassName, onPress }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; isSelected?: (r: T) => boolean; rowClassName?: (r: T) => string | undefined; onPress?: Press<T> }) {
   const visible = columns.filter((c) => !c.hideInTable)
   return (
     <div className="overflow-x-auto">
@@ -131,7 +133,7 @@ function TableView<T>({ rows, columns, rowKey, isSelected, onPress }: { rows: T[
         </thead>
         <tbody className="divide-y divide-navy-100/70">
           {rows.map((row) => (
-            <tr key={rowKey(row)} onClick={onPress && ((ev) => onPress(row, ev))} className={clsx('transition hover:bg-ivory/70', isSelected?.(row) && 'bg-gold-100/40', onPress && 'cursor-pointer')}>
+            <tr key={rowKey(row)} onClick={onPress && ((ev) => onPress(row, ev))} className={clsx('transition hover:bg-ivory/70', isSelected?.(row) && 'bg-gold-100/40', rowClassName?.(row), onPress && 'cursor-pointer')}>
               {visible.map((c) => <td key={c.key} className={clsx('px-3 py-3 align-middle', c.className)}>{c.cell(row)}</td>)}
             </tr>
           ))}
@@ -141,7 +143,7 @@ function TableView<T>({ rows, columns, rowKey, isSelected, onPress }: { rows: T[
   )
 }
 
-function CardsView<T>({ rows, columns, rowKey, className, isSelected, onPress }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; className?: string; isSelected?: (r: T) => boolean; onPress?: Press<T> }) {
+function CardsView<T>({ rows, columns, rowKey, className, isSelected, rowClassName, onPress }: { rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string; className?: string; isSelected?: (r: T) => boolean; rowClassName?: (r: T) => string | undefined; onPress?: Press<T> }) {
   const visible = columns.filter((c) => !c.hideInCards)
   const by = (role: Column<T>['role']) => visible.filter((c) => (c.role ?? 'detail') === role)
   const [select, media, title, subtitle, badges, details, actions] = [by('select'), by('media'), by('title'), by('subtitle'), by('badge'), by('detail'), by('actions')]
@@ -156,6 +158,7 @@ function CardsView<T>({ rows, columns, rowKey, className, isSelected, onPress }:
             onPress && 'cursor-pointer',
             'group relative flex flex-col overflow-hidden rounded-[var(--radius-card,1rem)] border bg-[var(--color-surface)] transition duration-300 hover:-translate-y-0.5 hover:shadow-glass',
             isSelected?.(row) ? 'border-gold-500 ring-2 ring-gold-100' : 'border-navy-100',
+            rowClassName?.(row),
           )}
         >
           <span className="absolute inset-x-0 top-0 h-1 bg-gradient-to-l from-navy-900 via-navy-700 to-gold-500 opacity-80" />

@@ -22,6 +22,14 @@ The row and the list follow the same filters (search text, status, kind), so a l
 The two states use the colours of the brand (the palette tokens, so the Brand Studio recolours them): a day with training is the
 maroon (`navy-900`), a day without is the light dune (`gold-100`); the chosen day carries a dune ring.
 
+## The page opens on today (2026-12-02)
+
+`/admin/programs` with no day in its address shows **today**: what trains today is what the page is opened for.
+«كل التواريخ» is a choice of its own and is kept in the address (`?on=all`), like a chosen day (`?on=2026-12-02`).
+A programme looked for **by name** is looked for on every date while no day was chosen by hand, and today comes
+back when the search box is emptied; with a day chosen by hand the search stays inside that day, as before.
+(`dayOnShow()` in `programs/days.ts`, with its unit tests.)
+
 ## How it is built
 
 * **API** — `GET /api/v1/admin/programs?on=YYYY-MM-DD` narrows the list to the programmes that train on the day, orders it by the first

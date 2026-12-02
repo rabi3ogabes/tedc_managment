@@ -12,13 +12,11 @@ import { fmt } from '@/lib/format'
 import type { Paginated, Program } from '@/lib/types'
 import { todayIso } from '@/pages/RoomScreen'
 import DayRow from './programs/DayRow'
-import { nearestLit, readTypedDate, type DayCell, type DayWindow } from './programs/days'
+import { dayOnShow, nearestLit, readTypedDate, type DayCell, type DayWindow } from './programs/days'
 import { fullDay, noon, programsText, ROW, type Anchor } from './programs/dayText'
 import { useDebounced } from './notifications/shared'
 import ProgramPanel from './program/panel/ProgramPanel'
 import { Pager } from './shared'
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export default function ProgramsAdmin() {
   const { t } = useTranslation()
@@ -29,9 +27,6 @@ export default function ProgramsAdmin() {
   const [status, setStatus] = useState('')
   const [type, setType] = useState<'' | 'in_person' | 'online' | 'hybrid'>('')
   const [page, setPage] = useState(1)
-  // The day of training on show lives in the address (?on=2026-11-16): a link to «the programmes of Monday» can be shared, and Back works.
-  const on = ISO_DAY.test(params.get('on') ?? '') ? params.get('on') : null
-  const [anchor, setAnchor] = useState<Anchor>(() => ({ around: on ?? today, ...ROW }))
   // The programme whose side panel is open lives in the address too (?panel=…): Back closes the panel, and the link opens it for a colleague.
   const navigate = useNavigate()
   const location = useLocation()
@@ -49,6 +44,10 @@ export default function ProgramsAdmin() {
   const typed = readTypedDate(q, today)
   // The server is asked once the typing pauses, not on every letter (the list and the row of days both follow the text).
   const term = useDebounced(typed ? '' : q.trim(), 300)
+  // The day of training on show lives in the address (?on=2026-11-16): a link to «the programmes of Monday» can be shared, and Back works.
+  // The page opens on today; «كل التواريخ» is ?on=all. A programme looked for by name is looked for on every date while no day was chosen by hand.
+  const { on } = dayOnShow(params.get('on'), today, term !== '')
+  const [anchor, setAnchor] = useState<Anchor>(() => ({ around: on ?? today, ...ROW }))
   const filters = { q: term || undefined, status: status || undefined, delivery_mode: type || undefined }
 
   // SABER+ changes wait here for whoever reviews and publishes them.
@@ -60,7 +59,7 @@ export default function ProgramsAdmin() {
 
   /** Choose the day of training (null shows every date again). `move` brings the row of days to stand around it. */
   const pick = (date: string | null, move = false) => {
-    setParams((p) => { const next = new URLSearchParams(p); if (date) next.set('on', date); else next.delete('on'); return next }, { replace: true })
+    setParams((p) => { const next = new URLSearchParams(p); next.set('on', date ?? 'all'); return next }, { replace: true })
     setPage(1)
     if (date && move) setAnchor({ around: date, ...ROW })
   }

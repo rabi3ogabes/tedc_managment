@@ -1,25 +1,36 @@
+import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { GraduationCap, Info, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { Check, GraduationCap, Info, Layers, Replace, ShieldCheck, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Avatar, Badge } from '@/components/ui'
 import { useGet } from '@/hooks/useApi'
+import { api, errorMessage } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { dialogs } from '@/lib/dialogs'
 import { fmt } from '@/lib/format'
+import { toast } from '@/lib/toast'
 import type { Registration } from '@/lib/types'
+import { AddTrainerDialog, SupervisorDialog } from './GroupPeopleDialogs'
 import type { GroupTrainer } from './GroupsTab'
 import { HoursChip, useLastYearHours } from './lastYearHours'
+import { RowButton } from './panel/parts'
 
 export type GroupSupervisor = { id: string; name: string; email?: string | null; via?: 'group' | 'programme' }
 export type GroupPerson = {
   id: string; name: string; title: string | null; photo_url: string | null; organization: string | null; is_external: boolean; has_account: boolean
   role: string; counts: boolean; programme: string | null; assignment: { id: string; role: string; status: string } | null; sessions: number
+  removal?: { programme: boolean; assignment: boolean; upcoming: number; kept: number }
 }
-export type People = { supervisor: GroupSupervisor | null; trainers: GroupPerson[]; trainees: { current: number; waiting: number; gone: number } }
-type Of = { id: string; seats_taken: number; people?: People; supervisor?: { id: string; name: string } | null; trainers?: GroupTrainer[] }
+export type Planned = { status: string; supervisor: { id: string; name: string } | null; trainers: { id: string; name: string; days: number }[] }
+export type People = { supervisor: GroupSupervisor | null; trainers: GroupPerson[]; trainees: { current: number; waiting: number; gone: number }; planned?: Planned | null }
+type Of = { id: string; title: string; seats_taken: number; people?: People; supervisor?: { id: string; name: string } | null; trainers?: GroupTrainer[] }
 
 const GONE = ['cancelled', 'rejected', 'withdrawn']
 const WAITING = ['pending', 'pending_manager', 'waitlisted']
+const APPROVABLE = ['pending', 'waitlisted']
+const REMOVABLE = ['pending_manager', 'pending', 'waitlisted', 'approved']
 const SHOWN = 5
 const ASSIGNMENT_TONE = { approved: 'green', proposed: 'amber', rejected: 'red' } as const
 
@@ -46,6 +57,15 @@ function useSeen<T extends Element>() {
   return [ref, seen] as const
 }
 
+/** After a change to a group's people, everything that shows them reads itself again: the groups, the programme's head, the registrations, the side panel. */
+function useChanged(onChanged: () => void) {
+  const qc = useQueryClient()
+  return () => {
+    onChanged()
+    void qc.invalidateQueries({ predicate: (q) => { const key = String(q.queryKey[0] ?? ''); return key !== '/admin/programs/kit-options' && (key.startsWith('/admin/programs') || key.startsWith('/admin/registrations') || key.startsWith('/admin/groups')) } })
+  }
+}
+
 function Block({ icon, title, count, aside, children, className }: { icon: ReactNode; title: string; count?: number; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={clsx('rounded-2xl bg-ivory/80 p-3.5 ring-1 ring-navy-100/70', className)}>
@@ -65,21 +85,69 @@ function Act({ icon, children, onClick }: { icon: ReactNode; children: ReactNode
 /**
  * The people of one group on the programme page: its supervisor, its trainers and its trainees, whichever screen put
  * them there (the programme form or its side panel, the timetable, «سابر+», a nomination, an import), each with how
- * they came. A trainer is proposed and a trainee is added from here as before.
+ * they came — and changed from here: the supervisor is chosen, changed or taken away, a trainer is added or taken out,
+ * a trainee is added, approved or removed. Each action is offered to whoever holds the right it needs.
  */
-export default function GroupPeople({ group, manage, canAdd, onPropose, onDecide, onAdd }: {
-  group: Of; manage: boolean; canAdd: boolean; onPropose: () => void; onDecide: (a: GroupTrainer) => void; onAdd: () => void
+export default function GroupPeople({ group, programId, several, manage, canAdd, onDecide, onAdd, onChanged }: {
+  group: Of; programId: string; several: boolean; manage: boolean; canAdd: boolean; onDecide: (a: GroupTrainer) => void; onAdd: () => void; onChanged: () => void
 }) {
   const { t } = useTranslation()
   const { can } = useAuth()
+  const changed = useChanged(onChanged)
   const people = peopleOf(group)
   const s = people.supervisor
   const training = people.trainers.filter((x) => x.counts).length
+  const [choosing, setChoosing] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const programmes = can('programs.manage')
+  const addsTrainers = programmes || manage
+
+  const clearSupervisor = async () => {
+    if (!s || !await dialogs.confirm(t('groups.people.confirmClearSupervisor', { name: s.name }))) return
+    setBusy('supervisor')
+    try { await api.put(`/admin/groups/${group.id}/supervisor`, { user_id: null }); toast(t('groups.people.supervisorCleared')); changed() } catch (e) { toast(errorMessage(e), 'error') } finally { setBusy(null) }
+  }
+  /** What taking the trainer out would undo, and whether this person holds the rights it needs. */
+  const removable = (x: GroupPerson) => {
+    const r = x.removal
+    if (!r || !(r.programme || r.assignment || r.upcoming > 0)) return false
+    return (!(r.programme || r.upcoming > 0) || programmes) && (!r.assignment || manage)
+  }
+  const removeTrainer = async (x: GroupPerson) => {
+    const r = x.removal!
+    const lines = [
+      t('groups.people.confirmRemoveTrainer', { name: x.name }),
+      r.programme && t(several ? 'groups.people.removeProgrammeAll' : 'groups.people.removeProgrammeOne'),
+      r.assignment && t('groups.people.removeAssignment'),
+      r.upcoming > 0 && t('groups.people.removeUpcoming', { n: fmt.number(r.upcoming) }),
+      r.kept > 0 && t('groups.people.removeKept', { n: fmt.number(r.kept) }),
+    ].filter(Boolean)
+    if (!await dialogs.confirm(lines.join('\n'))) return
+    setBusy(x.id)
+    try { await api.delete(`/admin/groups/${group.id}/people/trainers/${x.id}`); toast(t('groups.people.trainerRemoved', { name: x.name })); changed() } catch (e) { toast(errorMessage(e), 'error') } finally { setBusy(null) }
+  }
 
   return (
     <div className="space-y-3">
+      {people.planned && (
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-2xl bg-amber-50 px-3.5 py-3 text-xs leading-6 text-amber-900 ring-1 ring-amber-600/20">
+          <Layers className="mt-1 size-4 shrink-0" />
+          <div className="min-w-0 flex-[1_1_16rem]">
+            <p className="font-extrabold">{t(people.planned.status === 'submitted' ? 'groups.people.planned.submitted' : 'groups.people.planned.draft')}</p>
+            <p>
+              {[people.planned.supervisor && t('groups.people.planned.supervisor', { name: people.planned.supervisor.name }),
+                ...people.planned.trainers.map((x) => t('groups.people.planned.trainer', { name: x.name, n: fmt.number(x.days) }))].filter(Boolean).join(' · ')}
+            </p>
+            <p className="text-amber-800/90">{t('groups.people.planned.hint')}</p>
+          </div>
+          {can('saber.view') && <Link to="/admin/saber" className="inline-flex min-h-9 items-center rounded-full px-2 font-bold underline underline-offset-4 hover:bg-amber-100">{t('groups.people.planned.open')}</Link>}
+        </div>
+      )}
+
       <div className="grid gap-3 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
-        <Block icon={<ShieldCheck className="size-4" />} title={t('groups.people.supervisor')}>
+        <Block icon={<ShieldCheck className="size-4" />} title={t('groups.people.supervisor')}
+          aside={manage && <Act icon={s?.via === 'group' ? <Replace className="size-3.5" /> : <UserPlus className="size-3.5" />} onClick={() => setChoosing(true)}>{t(s?.via === 'group' ? 'groups.people.change' : 'groups.people.assign')}</Act>}>
           {s ? (
             <div className="flex items-center gap-3 rounded-xl bg-white p-3 ring-1 ring-navy-100">
               <Avatar name={s.name} size={40} />
@@ -88,15 +156,16 @@ export default function GroupPeople({ group, manage, canAdd, onPropose, onDecide
                 <div className="text-[11px] leading-5 text-slate-500">{t(s.via === 'programme' ? 'groups.people.coordinator' : 'groups.people.ofGroup')}</div>
                 {s.email && <div className="truncate text-[11px] leading-5 text-slate-500" dir="ltr">{s.email}</div>}
               </div>
+              {manage && s.via === 'group' && <RowButton danger label={t('groups.people.clearSupervisor', { name: s.name })} busy={busy === 'supervisor'} onClick={() => void clearSupervisor()}><Trash2 className="size-4" /></RowButton>}
             </div>
           ) : <p className="rounded-xl border border-dashed border-navy-100 bg-white/70 p-3 text-xs font-bold leading-6 text-navy-900">{t('groups.people.noSupervisor')}</p>}
-          {(!s || s.via === 'programme') && <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-5 text-slate-500"><Info className="mt-0.5 size-3.5 shrink-0" />{t(s ? 'groups.people.coordinatorHint' : 'groups.people.noSupervisorHint')}</p>}
+          {(!s || s.via === 'programme') && <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-5 text-slate-500"><Info className="mt-0.5 size-3.5 shrink-0" />{t(s ? 'groups.people.coordinatorHint' : manage ? 'groups.people.noSupervisorDo' : 'groups.people.noSupervisorHint')}</p>}
         </Block>
 
         <Block icon={<GraduationCap className="size-4" />} title={t('groups.trainers.title')} count={training}
-          aside={manage && <Act icon={<UserPlus className="size-3.5" />} onClick={onPropose}>{t('groups.trainers.propose')}</Act>}>
+          aside={addsTrainers && <Act icon={<UserPlus className="size-3.5" />} onClick={() => setAdding(true)}>{t('groups.people.addTrainer')}</Act>}>
           {people.trainers.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-navy-100 bg-white/70 p-3"><p className="text-xs font-bold leading-6 text-navy-900">{t('groups.people.noTrainers')}</p>{manage && <p className="text-[11px] leading-5 text-slate-500">{t('groups.people.noTrainersHint')}</p>}</div>
+            <div className="rounded-xl border border-dashed border-navy-100 bg-white/70 p-3"><p className="text-xs font-bold leading-6 text-navy-900">{t('groups.people.noTrainers')}</p>{addsTrainers && <p className="text-[11px] leading-5 text-slate-500">{t('groups.people.noTrainersHint')}</p>}</div>
           ) : (
             <ul className="divide-y divide-navy-50 overflow-hidden rounded-xl bg-white ring-1 ring-navy-100">
               {people.trainers.map((x) => (
@@ -119,23 +188,30 @@ export default function GroupPeople({ group, manage, canAdd, onPropose, onDecide
                       )}
                     </div>
                   </div>
+                  {removable(x) && <RowButton danger label={t('groups.people.removeTrainer', { name: x.name })} busy={busy === x.id} disabled={busy !== null} onClick={() => void removeTrainer(x)}><Trash2 className="size-4" /></RowButton>}
                 </li>
               ))}
             </ul>
           )}
         </Block>
       </div>
-      <Trainees groupId={group.id} counts={people.trainees} canAdd={canAdd} onAdd={onAdd} />
+      <Trainees groupId={group.id} counts={people.trainees} canAdd={canAdd} onAdd={onAdd} onChanged={changed} />
+
+      <SupervisorDialog group={choosing ? group : null} onClose={() => setChoosing(false)} onDone={changed} />
+      <AddTrainerDialog group={adding ? group : null} programId={programId} several={several} inGroup={people.trainers.filter((x) => x.counts || x.assignment?.status === 'proposed').map((x) => x.id)} onClose={() => setAdding(false)} onDone={changed} />
     </div>
   )
 }
 
-/** The group's trainees, shown without being asked for: the first few, then the rest on request, each with the hours trained last year. */
-function Trainees({ groupId, counts, canAdd, onAdd }: { groupId: string; counts: People['trainees']; canAdd: boolean; onAdd: () => void }) {
+/** The group's trainees, shown without being asked for: the first few, then the rest on request, each with the hours trained last year — approved or removed from the row. */
+function Trainees({ groupId, counts, canAdd, onAdd, onChanged }: { groupId: string; counts: People['trainees']; canAdd: boolean; onAdd: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
+  const { can } = useAuth()
+  const edits = can('registrations.manage')
   const [ref, seen] = useSeen<HTMLDivElement>()
   const [all, setAll] = useState(false)
   const [gone, setGone] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
   const inGroup = counts.current + counts.waiting
   const wanted = inGroup > 0 || (gone && counts.gone > 0)
   const res = useGet<{ data: Registration[] }>(seen && wanted ? `/admin/groups/${groupId}/participants` : null, undefined, { staleTime: 0 })
@@ -144,6 +220,16 @@ function Trainees({ groupId, counts, canAdd, onAdd }: { groupId: string; counts:
   const listed = [...(res.data?.data ?? [])].filter((r) => gone || !GONE.includes(r.status)).sort((a, b) => order(a) - order(b))
   const rows = all ? listed : listed.slice(0, SHOWN)
   const { hours, year } = useLastYearHours(rows.map((r) => r.employee_id))
+  const name = (r: Registration) => r.employee?.name ?? r.employee?.employee_no ?? ''
+
+  const move = async (r: Registration, status: 'approved' | 'cancelled') => {
+    if (status === 'cancelled' && !await dialogs.confirm(t('groups.people.confirmRemoveTrainee', { name: name(r) }))) return
+    setBusy(r.id)
+    try {
+      await api.patch(`/admin/registrations/${r.id}/status`, { status })
+      toast(t(status === 'approved' ? 'groups.people.traineeApproved' : 'groups.people.traineeRemoved', { name: name(r) })); onChanged()
+    } catch (e) { toast(errorMessage(e), 'error') } finally { setBusy(null) }
+  }
 
   return (
     <div ref={ref}>
@@ -168,6 +254,12 @@ function Trainees({ groupId, counts, canAdd, onAdd }: { groupId: string; counts:
                         <span className="ms-12 flex flex-wrap items-center gap-2 sm:ms-0">
                           <HoursChip hours={hours[r.employee_id]} year={year} />
                           <Badge color={r.status === 'approved' || r.status === 'completed' ? 'green' : r.status === 'waitlisted' ? 'blue' : GONE.includes(r.status) ? 'gray' : 'amber'}>{t(`status.${r.status}`)}</Badge>
+                          {edits && (APPROVABLE.includes(r.status) || REMOVABLE.includes(r.status)) && (
+                            <span className="flex items-center">
+                              {APPROVABLE.includes(r.status) && <RowButton label={t('groups.people.approveTrainee', { name: name(r) })} busy={busy === r.id} disabled={busy !== null} onClick={() => void move(r, 'approved')} className="hover:!bg-emerald-50 hover:!text-emerald-700"><Check className="size-4" /></RowButton>}
+                              {REMOVABLE.includes(r.status) && <RowButton danger label={t('groups.people.removeTrainee', { name: name(r) })} busy={busy === r.id} disabled={busy !== null} onClick={() => void move(r, 'cancelled')}><Trash2 className="size-4" /></RowButton>}
+                            </span>
+                          )}
                         </span>
                       </li>
                     ))}

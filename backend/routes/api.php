@@ -39,6 +39,7 @@ use App\Http\Controllers\Api\V1\Admin\ExternalLearningController;
 use App\Http\Controllers\Api\V1\Admin\ExternalRequestController;
 use App\Http\Controllers\Api\V1\Admin\GapController;
 use App\Http\Controllers\Api\V1\Admin\GroupEvaluationController;
+use App\Http\Controllers\Api\V1\Admin\GroupPeopleController;
 use App\Http\Controllers\Api\V1\Admin\GroupTraineeController;
 use App\Http\Controllers\Api\V1\Admin\ImpersonationController;
 use App\Http\Controllers\Api\V1\Admin\ImportRunController;
@@ -2324,6 +2325,13 @@ Route::prefix('v1')->group(function () {
                 Route::post('programs/{program}/kit-developers', [TrainerAssignmentController::class, 'kitDevelopers']);
             });
             Route::post('group-trainers/{groupTrainer}/decision', [TrainerAssignmentController::class, 'decision'])->middleware('permission:trainers.approve|groups.status');
+            // The people of a group, changed from the programme page: its supervisor, and a trainer taken out of it.
+            Route::middleware('permission:groups.manage')->group(function () {
+                Route::get('groups/{group}/supervisor-search', [GroupPeopleController::class, 'supervisors'])->middleware('throttle:120,1');
+                Route::put('groups/{group}/supervisor', [GroupPeopleController::class, 'setSupervisor']);
+            });
+            // Taking a trainer out asks, part by part, for the right each part always needed (GroupPeopleChanges::removeTrainer).
+            Route::delete('groups/{group}/people/trainers/{trainer}', [GroupPeopleController::class, 'removeTrainer'])->middleware('permission:groups.manage|programs.manage');
             Route::post('groups/{group}/status', [TrainingGroupController::class, 'status'])->middleware('permission:groups.status');
             Route::middleware('permission:programs.manage')->group(function () {
                 Route::post('programs/{program}/sub-programs', [ProgramStructureController::class, 'storeSub']);

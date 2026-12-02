@@ -101,3 +101,16 @@ export function relativeDay(iso: string, todayIso: string): 'today' | 'tomorrow'
   const n = daysBetween(todayIso, iso)
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : null
 }
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * The day of training the list shows, read from the address. `?on=2026-12-02` is that day and `?on=all` is every date,
+ * both chosen by hand. A bare address is today — the page opens on what trains today — unless a programme is being
+ * looked for by name: a name is looked for on every date, and today comes back when the search box is emptied.
+ */
+export function dayOnShow(raw: string | null, today: string, searching: boolean): { on: string | null; chosen: boolean } {
+  if (raw === 'all') return { on: null, chosen: true }
+  if (raw && ISO_DAY.test(raw)) return { on: raw, chosen: true }
+  return { on: searching ? null : today, chosen: false }
+}

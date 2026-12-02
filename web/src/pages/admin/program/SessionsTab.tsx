@@ -1,5 +1,6 @@
-import { ClipboardCheck, FileSpreadsheet, FileText, PenLine, Plus, QrCode, StickyNote, Trash2, Video } from 'lucide-react'
-import { useState } from 'react'
+import clsx from 'clsx'
+import { CalendarCheck, CalendarClock, CheckCircle2, ClipboardCheck, FileSpreadsheet, FileText, PenLine, Plus, QrCode, StickyNote, Sun, Trash2, Video } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Card, Field, Modal, Spinner, StatusBadge, Table, Td } from '@/components/ui'
 import { DataView } from '@/components/ui/DataView'
@@ -10,6 +11,7 @@ import { fmt } from '@/lib/format'
 import { toast } from '@/lib/toast'
 import { pickableRooms } from '@/lib/rooms'
 import type { Program, Session } from '@/lib/types'
+import { daysAway, sessionsSummary, sessionWhen, type SessionWhen } from './sessionWhen'
 
 type Report = { expected: number; present: number; late: number; absent: number; rows: { registration_id: string; name: string; school?: string; status: string; check_in_at?: string; check_out_at?: string; minutes: number; attendance_id?: string | null; method?: string | null; participated?: boolean; leave_minutes?: number; left_early_at?: string | null; note?: string | null }[]; remarks?: { id: string; body: string; by: string | null; mine: boolean; at: string | null }[] }
 type TrainerRow = { trainer_id: string; name: string | null; check_in_at: string | null; check_out_at: string | null; method: string | null; minutes: number }
@@ -35,8 +37,36 @@ function TeamsStatus({ sessionId }: { sessionId: string }) {
   )
 }
 
+/** The tone of a row by where its session stands: today stands out, what is to come is lit softly, what was held steps back. */
+const ROW_TONE: Record<SessionWhen, string> = {
+  now: 'bg-navy-100/60 hover:!bg-navy-100/70 shadow-[inset_4px_0_0_0_var(--color-navy-900)] rtl:shadow-[inset_-4px_0_0_0_var(--color-navy-900)] !border-navy-900',
+  today: 'bg-navy-100/60 hover:!bg-navy-100/70 shadow-[inset_4px_0_0_0_var(--color-navy-900)] rtl:shadow-[inset_-4px_0_0_0_var(--color-navy-900)] !border-navy-900',
+  upcoming: 'bg-gold-100/60 shadow-[inset_4px_0_0_0_var(--color-gold-400)] rtl:shadow-[inset_-4px_0_0_0_var(--color-gold-400)]',
+  done: '',
+  cancelled: 'opacity-60',
+}
+const SEQ_TONE: Record<SessionWhen, string> = {
+  now: 'bg-navy-900 text-gold-300 ring-2 ring-gold-400', today: 'bg-navy-900 text-gold-300 ring-2 ring-gold-400', upcoming: 'bg-gold-200 text-gold-900 ring-1 ring-gold-400',
+  done: 'bg-emerald-50 text-emerald-700', cancelled: 'bg-slate-100 text-slate-500',
+}
+
+/** One of the three counts above the list: today, to come, held. */
+function Tile({ icon, tone, label, value, hint }: { icon: ReactNode; tone: string; label: string; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className={clsx('flex min-w-0 flex-1 basis-44 items-center gap-3 rounded-2xl px-3.5 py-3 ring-1 ring-inset', tone)}>
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/80">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-[11px] font-bold opacity-80">{label}</span>
+        <span className="block truncate text-sm font-extrabold leading-6">{value}</span>
+        {hint && <span className="block truncate text-[11px] opacity-80">{hint}</span>}
+      </span>
+    </div>
+  )
+}
+
 export default function SessionsTab({ program }: { program: Program }) {
   const { t, i18n } = useTranslation()
+  const [now] = useState(() => new Date())
   const { can } = useAuth()
   const { data, isLoading, refetch } = useGet<{ data: Session[] }>(`/admin/programs/${program.id}/sessions`)
   const lookups = useGet<{ data: { rooms: { id: string; name_ar: string; name_en: string; status?: string }[]; trainers: { id: string; name_ar: string; name_en: string }[] } }>('/admin/lookups')
@@ -47,6 +77,18 @@ export default function SessionsTab({ program }: { program: Program }) {
   const [link, setLink] = useState({ online_url: '', online_platform: '', online_passcode: '', recording_url: '' })
   const [error, setError] = useState<string | null>(null)
   const nm = (o: { name_ar: string; name_en: string }) => (i18n.language === 'ar' ? o.name_ar : o.name_en)
+  const when = (s: Session) => sessionWhen(s, now)
+  const sum = sessionsSummary(data?.data ?? [], now)
+  /** «غداً», «بعد يومين», «بعد 5 أيام»: how far a day to come is. */
+  const inDays = (s: Session) => { const n = daysAway(s.starts_at, now); return n <= 0 ? t('sessionDays.today') : n === 1 ? t('sessionDays.tomorrow') : n === 2 ? t('sessionDays.inTwo') : t(n <= 10 ? 'sessionDays.inFew' : 'sessionDays.inMany', { n: fmt.number(n) }) }
+  const chip = (s: Session) => {
+    const w = when(s)
+    if (w === 'now') return <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-2.5 py-0.5 text-[11px] font-bold text-white"><span className="size-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />{t('sessionDays.now')}</span>
+    if (w === 'today') return <span className="inline-flex items-center gap-1 rounded-full bg-navy-900 px-2.5 py-0.5 text-[11px] font-bold text-white"><Sun className="size-3" />{t('sessionDays.today')}</span>
+    if (w === 'upcoming') return <span className="inline-flex items-center gap-1 rounded-full bg-gold-200 px-2.5 py-0.5 text-[11px] font-bold text-gold-900 ring-1 ring-inset ring-gold-400"><CalendarClock className="size-3" />{inDays(s)}</span>
+    if (w === 'done') return <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-600/15"><CheckCircle2 className="size-3" />{t('sessionDays.done')}</span>
+    return null
+  }
 
   const save = async () => {
     setError(null)
@@ -79,10 +121,21 @@ export default function SessionsTab({ program }: { program: Program }) {
   return (
     <Card padded={false}>
       {can('programs.manage') && <div className="border-b border-navy-100 p-4"><Button size="sm" icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{t('admin.programs.addSession')}</Button></div>}
-      <DataView id="admin.program.sessions" rows={data?.data} loading={isLoading} rowKey={(s) => s.id} columns={[
-        { key: 'seq', header: '#', role: 'media', cell: (s) => <span className="grid size-9 place-items-center rounded-xl bg-gold-100 font-bold text-gold-700">{s.sequence}</span> },
-        { key: 'title', header: t('programs.sessionsTitle'), role: 'title', cell: (s) => <><div className="font-semibold text-navy-900">{s.title}</div><div className="text-xs font-normal text-slate-400">{s.location}</div></> },
-        { key: 'date', header: t('common.date'), className: 'whitespace-nowrap', cell: (s) => <span className="text-sm">{fmt.dateTime(s.starts_at)} – {fmt.time(s.ends_at)}</span> },
+      {(data?.data.length ?? 0) > 0 && (
+        <div className="flex flex-wrap gap-3 border-b border-navy-100 p-4">
+          <Tile tone="bg-navy-900 text-white ring-navy-900" icon={<Sun className="size-5 text-navy-900" />} label={t('sessionDays.today')}
+            value={sum.today.length ? sum.today.map((s) => `${fmt.time(s.starts_at)} – ${fmt.time(s.ends_at)}`).join(' · ') : t('sessionDays.noneToday')}
+            hint={sum.today.length ? sum.today.map((s) => s.title).join(' · ') : sum.next ? t('sessionDays.nextIs', { when: inDays(sum.next) }) : undefined} />
+          <Tile tone="bg-gold-100 text-gold-900 ring-gold-300" icon={<CalendarClock className="size-5 text-gold-700" />} label={t('sessionDays.upcoming')}
+            value={t('sessionDays.count', { n: fmt.number(sum.upcoming.length) })} hint={sum.next ? `${t('sessionDays.next')}: ${fmt.date(sum.next.starts_at, { weekday: 'long', day: 'numeric', month: 'long' })}` : t('sessionDays.noneUpcoming')} />
+          <Tile tone="bg-emerald-50 text-emerald-800 ring-emerald-600/15" icon={<CalendarCheck className="size-5 text-emerald-700" />} label={t('sessionDays.held')}
+            value={t('sessionDays.countOf', { n: fmt.number(sum.done), total: fmt.number((data?.data ?? []).filter((s) => s.status !== 'cancelled').length) })} />
+        </div>
+      )}
+      <DataView id="admin.program.sessions" rows={data?.data} loading={isLoading} rowKey={(s) => s.id} rowClassName={(s) => ROW_TONE[when(s)]} columns={[
+        { key: 'seq', header: '#', role: 'media', cell: (s) => <span className={clsx('grid size-9 place-items-center rounded-xl font-bold', SEQ_TONE[when(s)])}>{when(s) === 'done' ? <CheckCircle2 className="size-5" aria-label={String(s.sequence)} /> : s.sequence}</span> },
+        { key: 'title', header: t('programs.sessionsTitle'), role: 'title', cell: (s) => <><div className={clsx('font-semibold', when(s) === 'done' ? 'text-slate-600' : 'text-navy-900')}>{s.sequence}. {s.title}</div><div className="text-xs font-normal text-slate-400">{s.location}</div></> },
+        { key: 'date', header: t('common.date'), className: 'whitespace-nowrap', cell: (s) => <span className="flex flex-wrap items-center gap-2 text-sm"><span className={clsx(when(s) === 'done' && 'text-slate-500', (when(s) === 'today' || when(s) === 'now') && 'font-bold text-navy-900')}>{fmt.dateTime(s.starts_at)} – {fmt.time(s.ends_at)}</span>{chip(s)}</span> },
         { key: 'trainer', header: t('programs.trainersTitle'), cell: (s) => <span className="text-sm">{s.trainer?.name ?? '—'}</span> },
         { key: 'status', header: t('common.status'), role: 'badge', cell: (s) => <StatusBadge status={s.status} /> },
         { key: 'actions', header: t('common.actions'), role: 'actions', cell: (s) => (
