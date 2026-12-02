@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppNotification;
 use App\Models\AuditLog;
 use App\Models\DeviceToken;
 use App\Models\NotificationDelivery;
@@ -95,6 +96,26 @@ class PushNotificationsTest extends TestCase
         $off = $send($withPhone, 'program.assigned');
         $row = NotificationDelivery::where('notification_id', $off->id)->where('channel', 'push')->sole();
         $this->assertSame(['skipped', 'push_category_off'], [$row->status, $row->reason]);
+    }
+
+    public function test_a_push_sent_to_a_group_is_written_for_each_person_too(): void
+    {
+        $this->configure();
+        $this->fakeGoogle();
+        $withPhone = $this->makeUser(Role::EMPLOYEE);
+        $noPhone = $this->makeUser(Role::EMPLOYEE);
+        DeviceToken::create(['user_id' => $withPhone->id, 'token' => 'token-of-a-phone', 'platform' => 'android', 'locale' => 'ar']);
+
+        app(NotificationService::class)->broadcast([$withPhone->id, $noPhone->id], 'program.assigned', ['ar' => 'عنوان', 'en' => 'Title'], ['ar' => 'نص', 'en' => 'Body'], ['program_id' => (string) Str::uuid()]);
+
+        $rows = NotificationDelivery::where('channel', 'push')->get()->keyBy('user_id');
+        $this->assertCount(2, $rows);
+        $this->assertSame(['sent', null, '1'], [$rows[$withPhone->id]->status, $rows[$withPhone->id]->reason, $rows[$withPhone->id]->to]);
+        $this->assertSame(['skipped', 'no_device'], [$rows[$noPhone->id]->status, $rows[$noPhone->id]->reason]);
+        // Each row points at that person's own notification.
+        foreach ([$withPhone, $noPhone] as $person) {
+            $this->assertSame(AppNotification::where('user_id', $person->id)->value('id'), $rows[$person->id]->notification_id);
+        }
     }
 
     public function test_invalid_service_account_is_rejected(): void

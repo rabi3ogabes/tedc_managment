@@ -66,7 +66,11 @@ class NotificationTemplates
     {
         $tpl = $this->all()[$event] ?? null;
         if (! $tpl) {
-            return ['title' => $title, 'body' => $body, 'push' => true, 'email' => true, 'sms' => true, 'template' => null];
+            // No row yet (rows are written when the templates screen is opened): the catalogue's own channels still apply,
+            // so an action meant for the app only is not e-mailed or texted in the meantime.
+            $default = NotificationCatalog::events()[$event] ?? [];
+
+            return ['title' => $title, 'body' => $body, 'push' => (bool) ($default['push'] ?? true), 'email' => (bool) ($default['email'] ?? true), 'sms' => (bool) ($default['sms'] ?? true), 'template' => null];
         }
         if (! $tpl['enabled'] && ! $force) {
             return null;

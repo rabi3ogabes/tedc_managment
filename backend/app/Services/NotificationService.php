@@ -88,37 +88,38 @@ class NotificationService
         $now = now();
         $count = 0;
 
-        collect($userIds)->unique()->chunk(500)->each(function (Collection $chunk) use ($type, $title, $body, $data, $now, $campaignId, $perUser, $force, &$count, &$created) {
-            $rows = $chunk->map(function ($id) use ($type, $title, $body, $data, $now, $campaignId, $perUser, $force) {
-                if ($perUser) {
-                    ['title' => $title, 'body' => $body] = $this->templates->compose($type, $title, $body, $data, $id, $force) ?? ['title' => $title, 'body' => $body];
-                }
+        // Plain loops, no closures: $created (person => their notification) is what queues the e-mail, SMS, Teams and
+        // postponed push copies below, so it must be filled here and not in a closure's own copy.
+        foreach ($userIds->chunk(500) as $chunk) {
+            $rows = [];
+            foreach ($chunk as $id) {
+                $mine = $perUser ? ($this->templates->compose($type, $title, $body, $data, $id, $force) ?? ['title' => $title, 'body' => $body]) : ['title' => $title, 'body' => $body];
+                $created[$id] = (string) Str::uuid();
 
-                $created[$id] = $notificationId = (string) Str::uuid();
-
-                return [
-                    'id' => $notificationId,
+                $rows[] = [
+                    'id' => $created[$id],
                     'user_id' => $id,
                     'type' => $type,
-                    'title_ar' => $title['ar'],
-                    'title_en' => $title['en'],
-                    'body_ar' => $body['ar'] ?? null,
-                    'body_en' => $body['en'] ?? null,
+                    'title_ar' => $mine['title']['ar'],
+                    'title_en' => $mine['title']['en'],
+                    'body_ar' => $mine['body']['ar'] ?? null,
+                    'body_en' => $mine['body']['en'] ?? null,
                     'data' => json_encode($data),
                     'campaign_id' => $campaignId,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
-            })->all();
+            }
 
             DB::table('notifications')->insert($rows);
             $count += count($rows);
-        });
+        }
 
         if (in_array('push', $channels, true)) {
             $pushIds = $userIds->filter(fn ($id) => in_array('push', $plan[$id]['channels'] ?? [], true) && ! isset($plan[$id]['defer']['push']))->values();
             if ($pushIds->isNotEmpty()) {
-                $this->push->dispatch($pushIds, $type, $title, $body, $data, force: $force);
+                // Each person's push is written beside their notification: sent, or why not.
+                $this->push->dispatch($pushIds, $type, $title, $body, $data, force: $force, notificationIds: Arr::only($created, $pushIds->all()));
             }
         }
         $this->channels->enqueue($created, $type, $channels, $plan, $campaignId);
