@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Mail\NotificationMail;
+use App\Models\AppNotification;
 use App\Models\NotificationDelivery;
+use App\Models\NotificationRule;
 use App\Models\NotificationTemplate;
 use App\Models\Registration;
 use App\Models\Role;
@@ -11,8 +13,10 @@ use App\Models\User;
 use App\Services\Channels\ChannelSettings;
 use App\Services\Channels\NotificationChannels;
 use App\Services\Channels\SmsGateway;
+use App\Services\Notifications\NotificationCampaigns;
 use App\Services\Notifications\NotificationTemplates;
 use App\Services\NotificationService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -109,6 +113,60 @@ class NotificationChannelsTest extends TestCase
 
         $this->assertSame(0, NotificationDelivery::where('user_id', $trainee->id)->count(), 'push only: no e-mail, no SMS');
         $this->assertDatabaseHas('notifications', ['user_id' => $trainee->id, 'type' => 'registration.approved']);
+    }
+
+    public function test_a_notification_sent_to_a_group_queues_the_email_and_sms_copy_of_every_recipient(): void
+    {
+        Mail::fake();
+        $this->configure();
+        $people = collect([$this->person(), $this->person(), $this->person()]);
+
+        $count = app(NotificationService::class)->broadcast($people->pluck('id'), 'session.reminder', ['ar' => 'تذكير', 'en' => 'Reminder'], ['ar' => 'جلستك غداً', 'en' => 'Your session is tomorrow']);
+
+        $this->assertSame(3, $count);
+        foreach ($people as $person) {
+            $own = AppNotification::where('user_id', $person->id)->value('id');
+            $this->assertNotNull($own);
+            // Each copy points at that person's own notification: its wording is read from there when the message leaves.
+            $this->assertEqualsCanonicalizing(['email', 'sms'], NotificationDelivery::where('user_id', $person->id)->where('notification_id', $own)->pluck('channel')->all());
+        }
+        $this->assertSame(6, NotificationDelivery::count());
+    }
+
+    public function test_a_campaign_reaches_its_recipients_by_email_and_its_deliveries_carry_the_campaign(): void
+    {
+        Mail::fake();
+        $this->configure();
+        $first = $this->person();
+        $second = $this->person();
+
+        app(NotificationChannels::class)->choose(['email']);
+        $campaign = app(NotificationCampaigns::class)->send('announcement', 'manual', null, collect([$first->id, $second->id]), null, ['title_ar' => 'إعلان', 'title_en' => 'Notice', 'body_ar' => 'نص', 'body_en' => 'Text']);
+        app(NotificationChannels::class)->choose(null);
+
+        $this->assertSame(2, $campaign->recipients);
+        Mail::assertSent(NotificationMail::class, fn ($m) => $m->hasTo($first->email));
+        Mail::assertSent(NotificationMail::class, fn ($m) => $m->hasTo($second->email));
+        $this->assertSame(2, NotificationDelivery::where('campaign_id', $campaign->id)->where('channel', 'email')->where('status', 'sent')->count());
+    }
+
+    public function test_a_group_push_postponed_by_quiet_hours_waits_in_the_queue_instead_of_being_lost(): void
+    {
+        $person = $this->person();
+        // Push only between 08:00 and 20:00 Qatar time, every day.
+        NotificationRule::create(['event' => '*', 'quiet_hours' => ['days' => [0, 1, 2, 3, 4, 5, 6], 'from' => '08:00', 'to' => '20:00', 'timezone' => 'Asia/Qatar', 'channels' => ['push']]]);
+
+        Carbon::setTestNow(Carbon::parse('2026-10-06 22:30:00', 'Asia/Qatar'));   // night
+        try {
+            app(NotificationService::class)->broadcast([$person->id], 'session.reminder', ['ar' => 'تذكير', 'en' => 'Reminder']);
+
+            $row = NotificationDelivery::where('user_id', $person->id)->where('channel', 'push')->first();
+            $this->assertNotNull($row, 'the postponed push is queued');
+            $this->assertSame('queued', $row->status);
+            $this->assertTrue($row->not_before->equalTo(Carbon::parse('2026-10-07 08:00:00', 'Asia/Qatar')));
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_settings_keep_secrets_hidden_and_a_custom_sms_provider_fills_its_request(): void
