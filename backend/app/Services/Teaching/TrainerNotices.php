@@ -65,9 +65,8 @@ class TrainerNotices
         $log = app(ApprovalNotices::class);
         if (! $user) {
             // Nobody to tell: the log keeps the trainer as one who could not be told, so the administrator sees it.
-            $target = $group ?? $program->groups->sortBy('sequence')->first();
-            if ($target && ! $log->knowsTrainer($target, $trainer)) {
-                $log->trainer($program, $target, $trainer, null);
+            if ($target = $group ?? $program->groups->sortBy('sequence')->first()) {
+                $log->trainer($program, $target, $trainer, null, once: true);
             }
 
             return null;

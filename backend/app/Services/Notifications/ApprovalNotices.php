@@ -49,6 +49,15 @@ class ApprovalNotices
     /** @var array<string, true> the groups with something to tell their supervisor when the request ends */
     private array $waiting = [];
 
+    /**
+     * What was approved during this request, written in one statement when it ends: thirty trainees approved together
+     * are one write, not thirty. `again` rows are news for the supervisor even when the log knew the person; `once`
+     * rows are written only if the log did not.
+     *
+     * @var array{again: array<string, array<string, mixed>>, once: array<string, array<string, mixed>>}
+     */
+    private array $unwritten = ['again' => [], 'once' => []];
+
     private bool $hooked = false;
 
     // ───────────────────────────── writing down who was told
@@ -59,38 +68,49 @@ class ApprovalNotices
         if ($registration->status !== Registration::STATUS_APPROVED || ! $registration->training_group_id) {
             return;
         }
-        $user = $registration->employee?->user;
-        $this->record($registration->program_id, $registration->training_group_id, ApprovalNotice::TRAINEE, $registration->id, $user,
-            $user ? ['ar' => $user->displayName('ar'), 'en' => $user->displayName('en')] : ['ar' => $registration->employee?->employee_no, 'en' => $registration->employee?->employee_no], $sent);
+        // The name is read with the log (from the person's account), so approving thirty people does not look thirty people up.
+        $this->record($registration->program_id, $registration->training_group_id, ApprovalNotice::TRAINEE, $registration->id, $registration->employee?->user_id, ['ar' => null, 'en' => null], $sent);
     }
 
-    /** A trainer was given the group (on the programme, on its timetable, or by an approved assignment). */
-    public function trainer(Program $program, ?TrainingGroup $group, Trainer $trainer, ?AppNotification $sent): void
+    /**
+     * A trainer was given the group (on the programme, on its timetable, or by an approved assignment). `$once` is for a
+     * trainer who cannot be told (no account): they are noted the first time and not brought up again at every save.
+     */
+    public function trainer(Program $program, ?TrainingGroup $group, Trainer $trainer, ?AppNotification $sent, bool $once = false): void
     {
         $group ??= $program->groups()->orderBy('sequence')->first();
         if (! $group) {
             return;
         }
-        $user = $trainer->user_id ? User::find($trainer->user_id) : null;
-        $this->record($program->id, $group->id, ApprovalNotice::TRAINER, $trainer->id, $user, ['ar' => $trainer->name_ar ?: $trainer->name_en, 'en' => $trainer->name_en ?: $trainer->name_ar], $sent);
-    }
-
-    /** Whether the group already knows this trainer (told, or noted as somebody who could not be told). */
-    public function knowsTrainer(TrainingGroup $group, Trainer $trainer): bool
-    {
-        return ApprovalNotice::where(['group_id' => $group->id, 'role' => ApprovalNotice::TRAINER, 'subject_key' => $trainer->id])->exists();
+        $this->record($program->id, $group->id, ApprovalNotice::TRAINER, $trainer->id, $trainer->user_id, ['ar' => $trainer->name_ar ?: $trainer->name_en, 'en' => $trainer->name_en ?: $trainer->name_ar], $sent, $once);
     }
 
     /** @param  array{ar: ?string, en: ?string}  $name */
-    private function record(string $programId, string $groupId, string $role, string $key, ?User $user, array $name, ?AppNotification $sent): void
+    private function record(string $programId, string $groupId, string $role, string $key, ?string $userId, array $name, ?AppNotification $sent, bool $once = false): void
     {
-        ApprovalNotice::updateOrCreate(['group_id' => $groupId, 'role' => $role, 'subject_key' => $key], [
-            'program_id' => $programId, 'user_id' => $user?->id, 'name_ar' => $name['ar'] ?: $name['en'], 'name_en' => $name['en'] ?: $name['ar'], 'notification_id' => $sent?->id,
-            'outcome' => $sent ? ApprovalNotice::NOTIFIED : (! $user || $user->status !== 'active' ? ApprovalNotice::NO_ACCOUNT : ApprovalNotice::SWITCHED_OFF),
-            // Approved again (after a withdrawal, say): it is news for the supervisor again.
-            'digest_id' => null,
-        ]);
+        // Nothing was written for them: because they have no active account, or because the notice is switched off.
+        $outcome = $sent ? ApprovalNotice::NOTIFIED
+            : ($userId && User::whereKey($userId)->where('status', 'active')->exists() ? ApprovalNotice::SWITCHED_OFF : ApprovalNotice::NO_ACCOUNT);
+        $this->unwritten[$once ? 'once' : 'again']["{$groupId}|{$role}|{$key}"] = [
+            'id' => (string) Str::uuid(), 'group_id' => $groupId, 'role' => $role, 'subject_key' => $key, 'program_id' => $programId, 'user_id' => $userId,
+            'name_ar' => $name['ar'] ?: $name['en'], 'name_en' => $name['en'] ?: $name['ar'], 'notification_id' => $sent?->id, 'outcome' => $outcome, 'digest_id' => null,
+        ];
         $this->queue($groupId);
+    }
+
+    /** Writes down what this request approved, in one statement of each kind. */
+    public function write(): void
+    {
+        ['again' => $again, 'once' => $once] = $this->unwritten;
+        $this->unwritten = ['again' => [], 'once' => []];
+        // Written or rewritten: approved again (after a withdrawal, say) is news for the supervisor again, so digest_id is emptied.
+        foreach (array_chunk(array_values($again), 300) as $chunk) {
+            ApprovalNotice::upsert($chunk, ['group_id', 'role', 'subject_key'], ['program_id', 'user_id', 'name_ar', 'name_en', 'notification_id', 'outcome', 'digest_id']);
+        }
+        $now = now();
+        foreach (array_chunk(array_values(array_diff_key($once, $again)), 300) as $chunk) {
+            ApprovalNotice::insertOrIgnore(array_map(fn (array $row) => $row + ['created_at' => $now, 'updated_at' => $now], $chunk));
+        }
     }
 
     // ───────────────────────────── telling the supervisor
@@ -108,10 +128,14 @@ class ApprovalNotices
     /** Tells the supervisors of the groups that are waiting. @return int how many notices were sent or added to */
     public function flush(): int
     {
+        $this->write();
         $ids = array_keys($this->waiting);
         $this->waiting = [];
         $told = 0;
-        foreach (TrainingGroup::with(['program.coordinator', 'supervisor'])->whereIn('id', $ids)->get() as $group) {
+        // One read for all the groups, with the two facts of their programme that decide whether anybody is told.
+        $groups = TrainingGroup::query()->join('programs', 'programs.id', '=', 'training_groups.program_id')->whereIn('training_groups.id', $ids)
+            ->get(['training_groups.*', 'programs.status as program_status', 'programs.coordinator_id as program_coordinator_id']);
+        foreach ($groups as $group) {
             $told += $this->announce($group) ? 1 : 0;
         }
 
@@ -125,15 +149,26 @@ class ApprovalNotices
      */
     public function announce(TrainingGroup $group): ?ApprovalNotice
     {
-        $rows = ApprovalNotice::where('group_id', $group->id)->whereIn('role', [ApprovalNotice::TRAINEE, ApprovalNotice::TRAINER])->get();
-        $pending = $rows->whereNull('digest_id');
-        $program = $group->program;
-        $supervisor = $group->supervisor ?? $program?->coordinator;
-        if ($pending->isEmpty() || ! $program || in_array($program->status, self::QUIET, true) || ! $supervisor || $supervisor->status !== 'active') {
+        // The cheap answers first: a programme that tells nobody, a group nobody supervises, nothing left to report.
+        // (flush() reads the programme's status and coordinator with the group; a group given by itself reads its programme.)
+        $known = array_key_exists('program_status', $group->getAttributes());
+        $status = $known ? $group->program_status : $group->program?->status;
+        $supervisorId = $group->supervisor_id ?? ($known ? $group->program_coordinator_id : $group->program?->coordinator_id);
+        if (! $status || in_array($status, self::QUIET, true) || ! $supervisorId) {
             return null;
         }
-        $has = $this->has($group);
+        $rows = ApprovalNotice::where('group_id', $group->id)->whereIn('role', [ApprovalNotice::TRAINEE, ApprovalNotice::TRAINER])->get();
+        $pending = $rows->whereNull('digest_id');
+        if ($pending->isEmpty()) {
+            return null;
+        }
+        $has = $this->has($group, $rows);
         if (! $has['trainer'] || ! $has['trainees']) {
+            return null;
+        }
+        $supervisor = User::whereKey($supervisorId)->where('status', 'active')->first();
+        $program = $group->program;
+        if (! $supervisor || ! $program) {
             return null;
         }
 
@@ -172,16 +207,17 @@ class ApprovalNotices
      * people who were approved and told before this log existed count: a trainer of the programme, an approved
      * assignment to the group or a session of its timetable given to a trainer; an approved or completed place.
      *
+     * @param  Collection<int, ApprovalNotice>  $known  what the log already holds for the group: it answers without asking the database
      * @return array{trainer: bool, trainees: bool}
      */
-    private function has(TrainingGroup $group): array
+    private function has(TrainingGroup $group, Collection $known): array
     {
         return [
-            'trainer' => DB::table('program_trainer')->where('program_id', $group->program_id)->exists()
+            'trainer' => $known->contains('role', ApprovalNotice::TRAINER) || DB::table('program_trainer')->where('program_id', $group->program_id)->exists()
                 || GroupTrainer::where('group_id', $group->id)->where('status', GroupTrainer::APPROVED)->exists()
                 || ProgramSession::where('program_id', $group->program_id)->whereNotNull('trainer_id')->where('status', '!=', 'cancelled')
                     ->where(fn ($q) => $q->where('training_group_id', $group->id)->orWhereNull('training_group_id'))->exists(),
-            'trainees' => Registration::where('training_group_id', $group->id)->whereIn('status', [Registration::STATUS_APPROVED, Registration::STATUS_COMPLETED])->exists(),
+            'trainees' => $known->contains('role', ApprovalNotice::TRAINEE) || Registration::where('training_group_id', $group->id)->whereIn('status', [Registration::STATUS_APPROVED, Registration::STATUS_COMPLETED])->exists(),
         ];
     }
 
@@ -241,6 +277,7 @@ class ApprovalNotices
      */
     public function log(Program $program, ?User $by = null): array
     {
+        $this->write();
         $rows = ApprovalNotice::where('program_id', $program->id)->latest('updated_at')->limit(600)->get();
         if ($by && ! ($scope = AccessScope::current($by))->isMinistryWide()) {
             $allowed = $scope->constrainEmployees(Employee::query())->whereIn('user_id', $rows->pluck('user_id')->filter())->pluck('user_id')->flip();
@@ -251,8 +288,9 @@ class ApprovalNotices
         $deliveries = NotificationDelivery::whereIn('notification_id', $notifications->keys())->get(['notification_id', 'channel', 'status', 'reason', 'to', 'sent_at', 'updated_at'])->groupBy('notification_id');
         $digests = $rows->where('role', ApprovalNotice::SUPERVISOR)->keyBy('id');
         $en = app()->getLocale() === 'en';
+        $accounts = User::whereIn('id', $rows->whereNull('name_ar')->pluck('user_id')->filter()->unique())->get(['id', 'name', 'name_ar'])->keyBy('id');
 
-        $out = $rows->map(function (ApprovalNotice $r) use ($groups, $notifications, $deliveries, $digests, $en) {
+        $out = $rows->map(function (ApprovalNotice $r) use ($groups, $notifications, $deliveries, $digests, $en, $accounts) {
             $n = $r->notification_id ? $notifications->get($r->notification_id) : null;
             $channels = $n ? collect([['channel' => 'in_app', 'status' => $n->read_at ? 'read' : 'delivered', 'reason' => null, 'at' => ($n->read_at ?? $n->created_at)?->toIso8601String()]])
                 ->concat(($deliveries->get($n->id) ?? collect())->map(fn (NotificationDelivery $d) => [
@@ -261,7 +299,7 @@ class ApprovalNotices
             $digest = $r->digest_id ? $digests->get($r->digest_id) : null;
 
             return [
-                'id' => $r->id, 'role' => $r->role, 'name' => ($en ? $r->name_en : $r->name_ar) ?: '—', 'group' => $groups->get($r->group_id)?->displayTitle(), 'group_id' => $r->group_id,
+                'id' => $r->id, 'role' => $r->role, 'name' => (($en ? $r->name_en : $r->name_ar) ?: $accounts->get($r->user_id)?->displayName()) ?: '—', 'group' => $groups->get($r->group_id)?->displayTitle(), 'group_id' => $r->group_id,
                 'outcome' => $r->outcome, 'at' => $r->updated_at?->toIso8601String(),
                 'notification' => $n ? ['id' => $n->id, 'type' => $n->type, 'title' => $en ? ($n->title_en ?: $n->title_ar) : ($n->title_ar ?: $n->title_en), 'body' => $en ? ($n->body_en ?: $n->body_ar) : ($n->body_ar ?: $n->body_en), 'read_at' => $n->read_at?->toIso8601String()] : null,
                 'channels' => $channels,
@@ -297,7 +335,7 @@ class ApprovalNotices
     {
         return $unreported->groupBy('group_id')->map(function (Collection $rows, string $groupId) use ($groups) {
             $group = $groups->get($groupId);
-            $has = $group ? $this->has($group) : ['trainer' => false, 'trainees' => false];
+            $has = $group ? $this->has($group, $rows) : ['trainer' => false, 'trainees' => false];
             $supervisor = $group?->supervisor ?? $group?->program?->coordinator;
             $reason = match (true) {
                 ! $has['trainer'] => 'no_trainer',
