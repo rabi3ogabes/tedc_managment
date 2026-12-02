@@ -1,8 +1,9 @@
 import { keepPreviousData } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Check, Info, Pencil, Trash2, UserPlus, UserRoundSearch, Users } from 'lucide-react'
+import { Check, Info, Pencil, Plus, Trash2, UserPlus, UserRoundSearch, Users } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { Avatar, Badge, Button, StatusBadge } from '@/components/ui'
 import { useGet } from '@/hooks/useApi'
 import { api, errorMessage } from '@/lib/api'
@@ -102,7 +103,18 @@ export default function TraineesPane({ panel, refresh, touch }: { panel: Panel; 
       {panel.can.add_trainees && (
         <section>
           <PaneHeading>{t('pp.trainees.find')}</PaneHeading>
-          {!group ? <p className="rounded-2xl bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-800 ring-1 ring-amber-600/20">{t('pp.trainees.noGroup')}</p> : (
+          {!group ? (
+            <div className="rounded-2xl bg-amber-50 px-4 py-3.5 text-xs leading-6 text-amber-900 ring-1 ring-amber-600/20">
+              <p className="font-extrabold">{t(panel.groups.length ? 'pp.trainees.noGroupTitle' : 'pp.trainees.noGroupNone')}</p>
+              {panel.groups.length > 0 && (
+                <ul className="mt-1.5 space-y-1">
+                  {panel.groups.map((g) => <li key={g.id} className="flex flex-wrap items-center gap-2"><span className="font-semibold">{g.title}</span><Badge color={g.status === 'cancelled' ? 'red' : 'gray'} className="font-normal">{t(`groups.status.${g.status}`, { defaultValue: g.status })}</Badge></li>)}
+                </ul>
+              )}
+              <p className="mt-1.5">{t('pp.trainees.noGroupDo')}</p>
+              {panel.can.open_program && <Link to={`/admin/programs/${pid}?tab=groups`} className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-navy-900 px-4 text-xs font-bold text-white transition hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"><Plus className="size-4" />{t('pp.trainees.noGroupOpen')}</Link>}
+            </div>
+          ) : (
             <div className="space-y-2.5">
               <SearchBox value={q} onChange={setQ} placeholder={t('pp.trainees.placeholder')} clearLabel={t('pp.trainees.cancel')} busy={searching && found.isFetching} autoFocus={window.matchMedia('(pointer: fine)').matches} />
               {groups.length > 1 && (

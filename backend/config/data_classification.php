@@ -23,6 +23,8 @@ return [
         'user_identities' => 'confidential', 'auth_sessions' => 'confidential', 'remedial_assignments' => 'confidential', 'lti_tool_launches' => 'confidential',
         // A provider's completion that could not be matched names the person it reported (an employee number or an e-mail address).
         'external_completion_issues' => 'confidential',
+        // Who was told that a place or an assignment was approved: names of people, and what was sent to each.
+        'approval_notices' => 'confidential',
     ],
 
     /** Columns that exist only on some databases (embeddings.vec: PostgreSQL with pgvector); listed in the register everywhere. */

@@ -42,11 +42,15 @@ class Program extends Model
             if ($groups->count() !== 1) {
                 return;
             }
-            $groups->first()->update([
+            $group = $groups->first();
+            // The group follows the programme's coordinator while it has no supervisor of its own: a supervisor chosen for the
+            // group (the programme page, «سابر+») is not taken away because the programme's dates or status were saved.
+            $follows = in_array($group->supervisor_id, [null, $program->getOriginal('coordinator_id')], true);
+            $group->update([
                 'start_date' => $program->start_date, 'end_date' => $program->end_date, 'registration_opens_at' => $program->registration_opens_at, 'registration_closes_at' => $program->registration_closes_at,
                 'capacity' => $program->capacity, 'min_attendance_percent' => $program->min_attendance_percent, 'delivery_mode' => TrainingGroup::modeFor($program->delivery_mode ?? 'in_person'),
-                'status' => TrainingGroup::statusFor($program->status ?? self::STATUS_DRAFT), 'supervisor_id' => $program->coordinator_id, 'is_emergency' => (bool) $program->is_emergency,
-                'published_at' => $program->status === self::STATUS_DRAFT ? null : ($groups->first()->published_at ?? now()),
+                'status' => TrainingGroup::statusFor($program->status ?? self::STATUS_DRAFT), 'supervisor_id' => $program->wasChanged('coordinator_id') && $follows ? $program->coordinator_id : $group->supervisor_id, 'is_emergency' => (bool) $program->is_emergency,
+                'published_at' => $program->status === self::STATUS_DRAFT ? null : ($group->published_at ?? now()),
             ]);
         });
         // Registration opening on an existing programme (an administrator, the planner or an approval) tells its trainers and the schools' system administrators.

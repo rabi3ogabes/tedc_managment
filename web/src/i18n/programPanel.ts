@@ -7,6 +7,7 @@ export const panelAr = {
     readOnly: 'تعرض لك اللوحة ما في البرنامج. التعديل هنا لمن يملك صلاحيته.',
     trainees: {
       find: 'أضف متدرباً', placeholder: 'اكتب الاسم أو الرقم الوظيفي', hint: 'يُعثر على الاسم كما يُكتب على لوحة المفاتيح: «الاول» مثل «الأول»، وبأي ترتيب للكلمات.',
+      noGroupTitle: 'لا يمكن إضافة متدربين الآن: كل مجموعات البرنامج مغلقة.', noGroupNone: 'لا مجموعة في هذا البرنامج بعد.', noGroupDo: 'المتدرب يُضاف إلى مجموعة مفتوحة. أنشئ مجموعة جديدة بمواعيدها ومقاعدها من «المجموعات» في صفحة البرنامج، ثم أضف المتدربين.', noGroupOpen: 'مجموعة جديدة في صفحة البرنامج',
       group: 'يُضاف إلى', groupSeats: '{{title}} · {{n}} مقعداً متاحاً', groupFull: '{{title}} · مكتملة', noGroup: 'لا مجموعة مفتوحة في هذا البرنامج. افتح مجموعة من صفحة البرنامج ثم أضف المتدربين.',
       searching: 'نبحث…', none: 'لم نجد أحداً بهذا الاسم أو الرقم.', noneHint: 'جرّب جزءاً من الاسم، أو الرقم الوظيفي كاملاً. من لم يُسجَّل في سجل الموظفين لا يظهر هنا.',
       more: 'هناك نتائج أخرى: زد في الاسم لتضييق البحث.', add: 'إضافة', added: 'أُضيف «{{name}}» إلى {{group}}.', addAll: 'إضافة المتاحين ({{n}})', addedMany: 'أُضيف {{n}} متدرباً.',
@@ -47,6 +48,7 @@ export const panelEn = {
     readOnly: 'The panel shows what is in the programme. Changing it here needs the right to.',
     trainees: {
       find: 'Add a trainee', placeholder: 'Type a name or an employee number', hint: 'A name is found the way it is typed on a keyboard, with or without its marks, in any word order.',
+      noGroupTitle: 'Trainees cannot be added now: every group of the programme is closed.', noGroupNone: 'This programme has no group yet.', noGroupDo: 'A trainee is added to an open group. Create a new group with its dates and seats under “Groups” on the programme page, then add the trainees.', noGroupOpen: 'New group on the programme page',
       group: 'Added to', groupSeats: '{{title}} · {{n}} seats free', groupFull: '{{title}} · full', noGroup: 'This programme has no open group. Open a group on the programme page, then add trainees.',
       searching: 'Searching…', none: 'Nobody was found by that name or number.', noneHint: 'Try part of the name, or the whole employee number. Someone who is not in the staff register does not appear here.',
       more: 'There are more results: add to the name to narrow the search.', add: 'Add', added: '“{{name}}” was added to {{group}}.', addAll: 'Add those available ({{n}})', addedMany: '{{n}} trainees were added.',

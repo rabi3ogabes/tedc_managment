@@ -24,6 +24,7 @@ import EvaluationTab from './program/EvaluationTab'
 import PassingTab from './program/PassingTab'
 import GroupsTab from './program/GroupsTab'
 import ProgramPanel from './program/panel/ProgramPanel'
+import ProgramNoticeLog from './program/ProgramNoticeLog'
 import StaffTab from './program/StaffTab'
 import StructureTab from './program/StructureTab'
 import SurveyTab from './program/SurveyTab'
@@ -31,8 +32,8 @@ import TasksTab from './program/TasksTab'
 
 type Tab = 'participants' | 'sessions' | 'course' | 'remote' | 'rules' | 'tasks' | 'materials' | 'survey' | 'certificates' | 'impact' | 'staff' | 'groups' | 'structure' | 'admission' | 'passing'
 /** «الاستبيان والإشعارات» holds three things that used to be three tabs; an old link to one of them still lands on it. */
-type Section = 'survey' | 'evaluation' | 'assessments'
-const MERGED: Section[] = ['survey', 'evaluation', 'assessments']
+type Section = 'survey' | 'evaluation' | 'assessments' | 'notices'
+const MERGED: Section[] = ['survey', 'evaluation', 'assessments', 'notices']
 
 export default function ProgramManage() {
   const { id } = useParams()
@@ -109,14 +110,17 @@ export default function ProgramManage() {
           { value: 'survey', label: t('mgmt.notif.survey.tab') },
           ...(can('evaluations.manage') || can('evaluation_reports.prepare') || can('impact.view') ? [{ value: 'evaluation' as const, label: t('evalc.tab') }] : []),
           ...(can('assessments.manage') || can('assessments.grade') || can('assessments.invigilate') ? [{ value: 'assessments' as const, label: t('assess.builder.tab') }] : []),
+          // Who was told when the programme's people were approved, and every notification of the programme.
+          ...(can('notifications.reports') ? [{ value: 'notices' as const, label: t('noticeLog.tab') }] : []),
         ]
         const open = parts.some((x) => x.value === section) ? section : 'survey'
         return (
           <div className="space-y-4">
-            {parts.length > 1 && <Segmented<Section> label={t('mgmt.notif.survey.tab')} value={open} onChange={setSection} options={parts} className="max-w-2xl" />}
+            {parts.length > 1 && <Segmented<Section> label={t('mgmt.notif.survey.tab')} value={open} onChange={setSection} options={parts} className="max-w-3xl" />}
             {open === 'survey' && <SurveyTab program={p} />}
             {open === 'evaluation' && <EvaluationTab program={p} />}
             {open === 'assessments' && <AssessmentsTab program={p} />}
+            {open === 'notices' && <ProgramNoticeLog program={p} />}
           </div>
         )
       })()}

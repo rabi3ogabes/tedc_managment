@@ -17,7 +17,7 @@
 
 - Public: 827 columns
 - Internal: 2365 columns
-- Confidential: 557 columns
+- Confidential: 571 columns
 - Restricted: 28 columns
 
 ## Application-level encryption
@@ -241,6 +241,25 @@ Other Restricted columns hold password hashes, one-time or expiring tokens, or r
 | `exported_at` | Internal | — |
 | `republished_from_id` | Internal | — |
 | `archived_at` | Internal | — |
+
+### `approval_notices`
+
+| Column | Class | Control |
+|---|---|---|
+| `id` | Confidential | masked in exports |
+| `program_id` | Confidential | masked in exports |
+| `group_id` | Confidential | masked in exports |
+| `role` | Confidential | masked in exports |
+| `subject_key` | Confidential | masked in exports |
+| `user_id` | Confidential | masked in exports |
+| `name_ar` | Confidential | masked in exports |
+| `name_en` | Confidential | masked in exports |
+| `notification_id` | Confidential | masked in exports |
+| `outcome` | Confidential | masked in exports |
+| `digest_id` | Confidential | masked in exports |
+| `meta` | Confidential | masked in exports |
+| `created_at` | Confidential | masked in exports |
+| `updated_at` | Confidential | masked in exports |
 
 ### `archive_items`
 

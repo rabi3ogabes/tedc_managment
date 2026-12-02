@@ -19,7 +19,7 @@ class DeliveryReport
 
     public const CHANNELS = ['in_app', 'push', 'email', 'sms', 'teams'];
 
-    /** @param  array{campaign_id?: ?string, type?: ?string, channel?: ?string, status?: ?string, from?: ?string, to?: ?string, q?: ?string}  $f */
+    /** @param  array{campaign_id?: ?string, type?: ?string, channel?: ?string, status?: ?string, from?: ?string, to?: ?string, q?: ?string, program_id?: ?string}  $f */
     public function query(array $f, ?User $by = null): Builder
     {
         $inApp = DB::table('notifications as n')->select([
@@ -47,6 +47,11 @@ class DeliveryReport
         };
         $apply($inApp, 'n', 'n.campaign_id');
         $apply($out, 'd', 'coalesce(d.campaign_id, n.campaign_id)');
+        // One programme: the notifications that name it (every automatic notice about a programme carries its id).
+        if (filled($f['program_id'] ?? null)) {
+            $inApp->where('n.data->program_id', $f['program_id']);
+            $out->where('n.data->program_id', $f['program_id']);
+        }
 
         $channel = $f['channel'] ?? null;
         $union = match (true) {
