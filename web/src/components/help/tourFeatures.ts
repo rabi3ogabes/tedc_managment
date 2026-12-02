@@ -60,6 +60,7 @@ export const TOUR_FEATURES: Record<string, [string, string]> = {
   '/admin/geo': ['الخريطة الجغرافية: توزيع المدارس والتغطية.', 'Geographic map: school distribution and coverage.'],
   '/admin/ai': ['المساعد الذكي: أسئلة بإجابات من محتوى المنصة، وسياسات الاستخدام.', 'The assistant: answers from the platform\'s own content, and usage policies.'],
   '/admin/communication': ['التواصل: إعلانات وحملات برسائل مخصصة لفئات.', 'Communication: announcements and campaigns with tailored messages for groups.'],
+  '/admin/notification-log': ['سجل الإشعارات: من وصله الإشعار ومن لم يصله ولماذا، لكل برنامج وعلى كل قناة، مباشرةً.', 'Notification log: who got each notice and who did not, and why, by programme and by channel, live.'],
   '/admin/reports': ['التقارير: جاهزة ومخصصة بتصدير Excel وPDF وWord.', 'Reports: ready-made and custom, exported to Excel, PDF and Word.'],
   '/admin/integrations': ['التكاملات: الربط بأنظمة الوزارة والبريد والرسائل والفيديو.', 'Integrations: connect to the Ministry\'s systems, mail, SMS and video.'],
   '/admin/migration': ['نقل البيانات: أدوات الاستيراد والتحقق من الأنظمة القديمة.', 'Data migration: import tools and checks for legacy systems.'],

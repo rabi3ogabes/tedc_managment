@@ -30,6 +30,12 @@ class NotificationDeliveriesController extends Controller
         return response()->json(['data' => $notices->log($program, $this->user()) + ['now' => now()->toIso8601String()]]);
     }
 
+    /** The approvals of every programme, for «سجل الإشعارات» of the menu: one line a programme, the newest first. */
+    public function approvalsOverview(ApprovalNotices $notices): JsonResponse
+    {
+        return response()->json(['data' => $notices->overview($this->user()) + ['now' => now()->toIso8601String()]]);
+    }
+
     public function export(Request $request): Response
     {
         $format = $request->validate(['format' => ['required', Rule::in(['xlsx', 'pdf'])]])['format'];

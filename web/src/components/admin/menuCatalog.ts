@@ -1,5 +1,5 @@
 import {
-  Award, Bell, Boxes, Bug, Home, Layers, LifeBuoy, KanbanSquare, CalendarRange, School2, Monitor, Palette, Bot, CalendarDays, ClipboardCheck, ClipboardList, DoorOpen, FileSearch, GraduationCap, LayoutDashboard, LineChart, Map, FilePenLine, LayoutTemplate, Megaphone, MessagesSquare, PackageOpen, Radio, School, Settings2, Shield, Target, UserCog, Users, Wallet, ShieldAlert, BookOpen, Presentation, ShieldCheck,
+  Award, Bell, BellRing, Boxes, Bug, Home, Layers, LifeBuoy, KanbanSquare, CalendarRange, School2, Monitor, Palette, Bot, CalendarDays, ClipboardCheck, ClipboardList, DoorOpen, FileSearch, GraduationCap, LayoutDashboard, LineChart, Map, FilePenLine, LayoutTemplate, Megaphone, MessagesSquare, PackageOpen, Radio, School, Settings2, Shield, Target, UserCog, Users, Wallet, ShieldAlert, BookOpen, Presentation, ShieldCheck,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { TFunction } from 'i18next'
@@ -70,6 +70,8 @@ export function adminCatalog(t: TFunction, badges: MenuBadges): Group[] {
       { to: '/admin/geo', label: m('geo'), icon: Map, permission: 'analytics.view' },
       { to: '/admin/ai', label: m('ai'), icon: Bot, permission: 'ai.assistant' },
       { to: '/admin/communication', label: m('communication'), icon: Megaphone, permission: 'announcements.manage|announcements.publish|notifications.schedule|notifications.reports|notifications.rules' },
+      // Who was told and who was not, across programmes: it only shows things, so it has nothing to add, edit or delete.
+      { to: '/admin/notification-log', label: t('noticeLog.nav'), icon: BellRing, plain: true, permission: 'notifications.reports' },
       { to: '/admin/reports', label: t('rep.navReports'), icon: FilePenLine },
       { to: '/admin/integrations', label: t('idn.navIntegrations'), icon: Radio, permission: 'integrations.manage|integrations.logs|sso.manage|webhooks.manage' },
       { to: '/admin/migration', label: t('idn.navMigration'), icon: PackageOpen, permission: 'migration.run' },

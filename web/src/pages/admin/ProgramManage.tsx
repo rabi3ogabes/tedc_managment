@@ -120,7 +120,7 @@ export default function ProgramManage() {
             {open === 'survey' && <SurveyTab program={p} />}
             {open === 'evaluation' && <EvaluationTab program={p} />}
             {open === 'assessments' && <AssessmentsTab program={p} />}
-            {open === 'notices' && <ProgramNoticeLog program={p} />}
+            {open === 'notices' && <ProgramNoticeLog programId={p.id} />}
           </div>
         )
       })()}
