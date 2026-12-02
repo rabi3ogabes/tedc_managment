@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, Box3, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, DirectionalLight, EdgesGeometry, Group, HemisphereLight,
   InstancedMesh, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, Quaternion, Raycaster,
-  RingGeometry, Scene, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  RingGeometry, Scene, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
@@ -22,6 +22,8 @@ const PALETTE = {
   floor: [0x251822, 0xf3ecdf], wall: [0x2f1f29, 0xfdf9f2], cap: [0x3a1522, 0x8a1538], desk: [0x33252c, 0xcdb88f], chair: [0x2b2028, 0x8f8573],
   board: [0x3b2c35, 0xffffff], lamp: [0x4d3d46, 0xffe2a0], door: [0x3a1522, 0x8a1538],
   trainer: 0x8a1538, supervisor: 0xa29475, head: 0xf1dfc4, gold: 0xe9d3a0,
+  // A man's white thobe and ghutra with its black agal; a woman's black abaya and shayla.
+  thobe: 0xf4f0e6, ghutra: 0xffffff, agal: 0x18161b, abaya: 0x2a2530, shayla: 0x1b1820,
   trainees: [0x9d3a58, 0x2f6f73, 0x4a5d7a, 0x6d3f6b, 0x7a7f4f, 0xb07a3a],
 } as const
 
@@ -76,9 +78,9 @@ export type SceneOptions = {
 
 type Shared = {
   box: Map<string, BoxGeometry>
-  capsuleSeated: CapsuleGeometry; capsuleStanding: CapsuleGeometry; head: SphereGeometry; lamp: SphereGeometry; pool: CircleGeometry; ring: RingGeometry
+  capsuleSeated: CapsuleGeometry; capsuleStanding: CapsuleGeometry; head: SphereGeometry; cover: SphereGeometry; agal: TorusGeometry; lamp: SphereGeometry; pool: CircleGeometry; ring: RingGeometry
   glow: CanvasTexture
-  headMat: MeshLambertMaterial; bodyMat: MeshLambertMaterial
+  headMat: MeshLambertMaterial; bodyMat: MeshLambertMaterial; coverMat: MeshLambertMaterial; agalMat: MeshLambertMaterial
 }
 
 const label = (className: string) => {
@@ -103,6 +105,10 @@ class RoomView {
   private sessionKey = ''
   private bodies: InstancedMesh | null = null
   private heads: InstancedMesh | null = null
+  /** What covers the head (a ghutra, a shayla) and, on a man, the agal that holds it. */
+  private covers: InstancedMesh | null = null
+  private agals: InstancedMesh | null = null
+  private readonly genderOf = new Map<string, 'male' | 'female' | null>()
   private readonly dropping = new Map<number, number>()
   private readonly rings: { mesh: Mesh; t0: number }[] = []
   private readonly tag: CSS2DObject
@@ -166,6 +172,8 @@ class RoomView {
     t.dot.style.display = d.state === 'idle' ? 'none' : ''
 
     // Who sits where.
+    this.genderOf.clear()
+    for (const p of d.present) this.genderOf.set(p.id, p.gender)
     const before = sameSession ? this.seatOf : new Map<string, number>()
     const next = assignSeats(before, d.present, this.seats)
     const arrived: string[] = []
@@ -282,8 +290,19 @@ class RoomView {
     this.bodies.setMatrixAt(seat, this.m4.compose(this.v.set(p.x, 0.78 + lift, p.z), this.q, this.s))
     this.heads.setMatrixAt(seat, this.m4.compose(this.v.set(p.x, 0.78 + 0.47 * scale + lift, p.z - 0.02), this.q, this.s))
     const tone = 0.5 + 0.5 * Math.max(this.level, 0.25)
-    this.bodies.setColorAt(seat, new Color(PALETTE.trainees[colourSlot(id, PALETTE.trainees.length)]).multiplyScalar(tone))
+    const gender = this.genderOf.get(id) ?? null
+    const robe = gender === 'male' ? PALETTE.thobe : gender === 'female' ? PALETTE.abaya : PALETTE.trainees[colourSlot(id, PALETTE.trainees.length)]
+    this.bodies.setColorAt(seat, new Color(robe).multiplyScalar(tone))
     this.heads.setColorAt(seat, new Color(PALETTE.head).multiplyScalar(tone))
+    if (!this.covers || !this.agals) return
+    // The cover sits a little behind and above the head, so the face stays open towards the board.
+    const headY = 0.78 + 0.47 * scale + lift
+    if (gender) {
+      this.covers.setMatrixAt(seat, this.m4.compose(this.v.set(p.x, headY + 0.012 * scale, p.z + 0.03 * scale), this.q, this.s))
+      this.covers.setColorAt(seat, new Color(gender === 'male' ? PALETTE.ghutra : PALETTE.shayla).multiplyScalar(tone))
+    } else this.covers.setMatrixAt(seat, this.m4.makeScale(0, 0, 0))
+    if (gender === 'male') this.agals.setMatrixAt(seat, this.m4.compose(this.v.set(p.x, headY + 0.118 * scale, p.z + 0.012 * scale), this.q, this.s))
+    else this.agals.setMatrixAt(seat, this.m4.makeScale(0, 0, 0))
   }
 
   private clearSeat(seat: number) {
@@ -291,10 +310,12 @@ class RoomView {
     this.m4.makeScale(0, 0, 0)
     this.bodies.setMatrixAt(seat, this.m4)
     this.heads.setMatrixAt(seat, this.m4)
+    this.covers?.setMatrixAt(seat, this.m4)
+    this.agals?.setMatrixAt(seat, this.m4)
   }
 
   private flush() {
-    for (const mesh of [this.bodies, this.heads]) {
+    for (const mesh of [this.bodies, this.heads, this.covers, this.agals]) {
       if (!mesh) continue
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -417,13 +438,15 @@ class RoomView {
 
       this.bodies = new InstancedMesh(this.shared.capsuleSeated, this.shared.bodyMat, n)
       this.heads = new InstancedMesh(this.shared.head, this.shared.headMat, n)
-      for (const mesh of [this.bodies, this.heads]) {
+      this.covers = new InstancedMesh(this.shared.cover, this.shared.coverMat, n)
+      this.agals = new InstancedMesh(this.shared.agal, this.shared.agalMat, n)
+      for (const mesh of [this.bodies, this.heads, this.covers, this.agals]) {
         mesh.frustumCulled = false
         for (let i = 0; i < n; i++) { mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); mesh.setColorAt(i, new Color(0xffffff)) }
         this.fixed.add(mesh)
       }
     } else {
-      this.bodies = this.heads = null
+      this.bodies = this.heads = this.covers = this.agals = null
     }
 
     // the trainers stand at the board, facing the room
@@ -534,8 +557,10 @@ export class LiveScene {
     this.shared = {
       box: new Map(),
       capsuleSeated: new CapsuleGeometry(0.2, 0.3, 4, 12), capsuleStanding: new CapsuleGeometry(0.25, 0.9, 4, 14), head: new SphereGeometry(0.16, 16, 12),
+      // The cover is the upper two thirds of a slightly larger sphere; the agal is a flat ring.
+      cover: new SphereGeometry(0.182, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.68), agal: new TorusGeometry(0.128, 0.02, 6, 20).rotateX(Math.PI / 2),
       lamp: new SphereGeometry(0.17, 14, 10), pool: new CircleGeometry(Math.min(ROOM.w, ROOM.d) * 0.62, 40), ring: new RingGeometry(0.24, 0.31, 36),
-      glow: glowTexture(), headMat: new MeshLambertMaterial({ color: 0xffffff }), bodyMat: new MeshLambertMaterial({ color: 0xffffff }),
+      glow: glowTexture(), headMat: new MeshLambertMaterial({ color: 0xffffff }), bodyMat: new MeshLambertMaterial({ color: 0xffffff }), coverMat: new MeshLambertMaterial({ color: 0xffffff }), agalMat: new MeshLambertMaterial({ color: PALETTE.agal }),
     }
 
     this.camera.position.set(0, 40, 44)

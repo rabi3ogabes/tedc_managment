@@ -126,7 +126,7 @@ export default function LiveTraining() {
       id: room.id, name: room.name, floor: room.floor, state, capacity: room.capacity, sessionKey: s?.id ?? 'none',
       title: s?.program.title ?? null, status: tagLine(state, s), expected: s?.counts.expected ?? 0, presentCount: s?.present.length ?? 0, seating: s?.seating ?? null,
       trainers: (s?.trainers ?? []).map((tr) => ({ id: tr.id, name: tr.name, here: tr.checked_in })), supervisor: s?.supervisor?.name ?? null,
-      present: (s?.present ?? []).map((p) => ({ id: p.id, name: p.name, late: p.status === 'late', seat: p.seat })),
+      present: (s?.present ?? []).map((p) => ({ id: p.id, name: p.name, gender: p.gender ?? null, late: p.status === 'late', seat: p.seat })),
     }
   }), [rooms, picked, tagLine])
 

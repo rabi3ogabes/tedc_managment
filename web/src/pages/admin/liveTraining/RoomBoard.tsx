@@ -1,19 +1,23 @@
 import clsx from 'clsx'
 import { AlertTriangle, BellRing, Clock, GraduationCap, Info, Lightbulb, LightbulbOff, PackageOpen, ShieldCheck, UserPlus, Video } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fmt, intlLocale } from '@/lib/format'
 import { relativeTime } from '@/lib/relativeTime'
 import { countdown, isFresh, needsAttention, signalsFor, timing, type Signal } from './live'
 import { StateChip } from './StateChip'
 import { trainedText } from './text'
+import { FigureDefs, TraineeFigure } from './TraineeFigure'
 import type { Arrival, BoardRoom, RoomState, SessionBrief } from './types'
 
 type Filter = 'all' | 'on' | 'attention' | 'off'
 type Look = 'lit' | 'dim' | 'off'
+const NO_ROOMS: BoardRoom[] = []
 
-/** Above this many seats the dots would be too small to read: a bar takes their place. */
+/** Above this many empty seats the dots would be too small to read: a bar takes their place. */
 const MAX_DOTS = 60
+/** How long somebody who has just appeared on the board is shown as new. */
+const NEWCOMER_MS = 8000
 
 /** The session a room shows: the one the administrator picked, else the running one, the next one or the last one. */
 const shown = (room: BoardRoom, picked?: string): SessionBrief | null =>
@@ -46,6 +50,7 @@ export default function RoomBoard({ rooms, unplaced, arrivals, picked, nowMs, to
 }) {
   const { t } = useTranslation()
   const [filter, setFilter] = useState<Filter>('all')
+  const newcomers = useNewcomers(today ? rooms : NO_ROOMS)
 
   const boxes = useMemo(() => rooms.map((room) => {
     const session = shown(room, picked[room.id])
@@ -81,6 +86,7 @@ export default function RoomBoard({ rooms, unplaced, arrivals, picked, nowMs, to
 
   return (
     <div>
+      <FigureDefs />
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         {loading ? <p className="inline-flex items-center gap-2 py-1.5 text-xs font-bold text-slate-600" role="status"><span className="size-3.5 animate-spin rounded-full border-2 border-navy-200 border-t-navy-900" />{t('common.loading')}</p> : (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={String(t('liveT.box.filter.label'))}>
@@ -120,7 +126,7 @@ export default function RoomBoard({ rooms, unplaced, arrivals, picked, nowMs, to
             <ul className={clsx('grid gap-3 sm:grid-cols-2', narrow ? '2xl:grid-cols-3' : 'lg:grid-cols-3 2xl:grid-cols-4')}>
               {group.items.map((b) => (
                 <li key={b.room.id} className="min-w-0">
-                  <RoomBox {...b} loading={loading} nowMs={nowMs} today={today} selected={selected === b.room.id} fresh={today ? arrivals.find((a) => a.room_id === b.room.id && isFresh(a.at, nowMs)) ?? null : null} onOpen={() => onOpen(b.room.id)} />
+                  <RoomBox {...b} loading={loading} nowMs={nowMs} today={today} selected={selected === b.room.id} newcomers={newcomers} fresh={today ? arrivals.find((a) => a.room_id === b.room.id && isFresh(a.at, nowMs)) ?? b.session?.present.find((p) => newcomers.has(`${b.session!.id}:${p.id}`)) ?? null : null} onOpen={() => onOpen(b.room.id)} />
                 </li>
               ))}
             </ul>
@@ -145,36 +151,69 @@ export default function RoomBoard({ rooms, unplaced, arrivals, picked, nowMs, to
   )
 }
 
-/** One seat per expected trainee: filled when its trainee is in the room, amber for a late arrival, and it pops in when somebody has just sat down. */
-function Seats({ session, nowMs, ended, onDark }: { session: SessionBrief; nowMs: number; ended: boolean; onDark?: boolean }) {
+/** How many people a box draws one by one; the rest are a number. */
+const MAX_FIGURES = 30
+
+/**
+ * Who is in the room: a figure for every trainee marked present — a man or a woman, as the staff record says — and a
+ * small seat for each one still expected. Somebody who has just come in drops into place once, however the attendance
+ * was taken (their own scan, the kiosk, or a mark on the sheet).
+ */
+function Seats({ session, nowMs, ended, newcomers }: { session: SessionBrief; nowMs: number; ended: boolean; newcomers: ReadonlySet<string> }) {
   const here = session.present
   // After the end nobody is «in the room» any more: the seats show who attended.
   const filled = ended ? Math.max(here.length, session.counts.present) : here.length
   const total = Math.max(session.counts.expected, filled)
   if (total === 0) return null
-  if (total > MAX_DOTS) {
-    return <span className={clsx('block h-1.5 overflow-hidden rounded-full', onDark ? 'bg-white/15' : 'bg-navy-100/80')} aria-hidden><span className="block h-full rounded-full bg-navy-900 transition-[width] duration-700" style={{ width: `${Math.min(100, (filled / total) * 100)}%` }} /></span>
-  }
+  const drawn = here.slice(0, MAX_FIGURES)
+  const more = filled - drawn.length
+  const empty = total - filled
   return (
-    <span className="flex flex-wrap gap-[5px]" aria-hidden>
-      {Array.from({ length: total }, (_, i) => {
-        const p = here[i]
-        const on = i < filled
-        return (
-          <span key={p?.id ?? `empty-${i}`}
-            className={clsx('size-2.5 rounded-[4px] transition-colors duration-500', !on ? 'bg-navy-100' : p?.status === 'late' ? 'bg-amber-500' : 'bg-navy-900',
-              p && isFresh(p.at, nowMs) && 'ring-2 ring-emerald-400 ring-offset-1 motion-safe:animate-[lt-seat_.7s_cubic-bezier(.2,1.5,.4,1)_both]')} />
-        )
-      })}
+    <span className="block" aria-hidden>
+      {drawn.length > 0 && (
+        <span className="flex flex-wrap items-end gap-x-0.5 gap-y-1">
+          {drawn.map((p) => <TraineeFigure key={p.id} gender={p.gender} late={p.status === 'late'} fresh={isFresh(p.at, nowMs) || newcomers.has(`${session.id}:${p.id}`)} name={p.name} />)}
+          {more > 0 && <span className="mb-1 ms-1 rounded-full bg-navy-900 px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">+{more}</span>}
+        </span>
+      )}
+      {empty > 0 && (empty > MAX_DOTS
+        ? <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-navy-100/80"><span className="block h-full rounded-full bg-navy-900 transition-[width] duration-700" style={{ width: `${Math.min(100, (filled / total) * 100)}%` }} /></span>
+        : <span className={clsx('flex flex-wrap gap-[5px]', drawn.length > 0 && 'mt-1.5')}>{Array.from({ length: empty }, (_, i) => <span key={i} className="size-2.5 rounded-[4px] bg-navy-100" />)}</span>)}
     </span>
   )
 }
 
-function RoomBox({ room, session, state, signals, look, attention, loading, nowMs, today, selected, fresh, onOpen }: {
+/**
+ * The trainees who appeared since the board was last read, by `session:registration`. The first reading is nobody's
+ * arrival; after it, whoever is new is told for a few seconds, whatever time their attendance carries.
+ */
+function useNewcomers(rooms: BoardRoom[]): ReadonlySet<string> {
+  const seen = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
+  const keys = useMemo(() => rooms.flatMap((r) => r.sessions.flatMap((s) => s.present.map((p) => `${s.id}:${p.id}`))).sort().join('|'), [rooms])
+  useEffect(() => {
+    const now = new Set(keys ? keys.split('|') : [])
+    const before = seen.current
+    seen.current = now
+    if (!before) return
+    const arrived = [...now].filter((k) => !before.has(k))
+    if (arrived.length === 0) return
+    // Told on the next frame, and taken back after the drop has played.
+    const show = requestAnimationFrame(() => setFresh(new Set(arrived)))
+    const hide = window.setTimeout(() => setFresh(new Set()), NEWCOMER_MS)
+    return () => { cancelAnimationFrame(show); window.clearTimeout(hide) }
+  }, [keys])
+  return fresh
+}
+
+function RoomBox({ room, session, state, signals, look, attention, loading, nowMs, today, selected, fresh, newcomers, onOpen }: {
   room: BoardRoom; session: SessionBrief | null; state: RoomState; signals: Signal[]; look: Look; attention: boolean
   /** Another day is being fetched: the room waits with its lights off and says nothing yet. */
   loading: boolean
-  nowMs: number; today: boolean; selected: boolean; fresh: Arrival | null; onOpen: () => void
+  nowMs: number; today: boolean; selected: boolean
+  /** Somebody who has just come into this room: the box glows once and says who. */
+  fresh: { name: string } | null
+  newcomers: ReadonlySet<string>; onOpen: () => void
 }) {
   const { t } = useTranslation()
   const dark = look === 'off'
@@ -242,7 +281,7 @@ function RoomBox({ room, session, state, signals, look, attention, loading, nowM
               {session.counts.left > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 tabular-nums text-slate-600">{t('liveT.box.leftRoom', { n: session.counts.left })}</span>}
             </span>
           </span>
-          <span className="mt-2 block"><Seats session={session} nowMs={nowMs} ended={time.phase === 'ended'} /></span>
+          <span className="mt-2.5 block"><Seats session={session} nowMs={nowMs} ended={time.phase === 'ended'} newcomers={newcomers} /></span>
 
           {/* The people and the kit */}
           <span className="mt-3.5 grid grid-cols-1 gap-1.5 border-t border-navy-100/70 pt-3 text-[13px]">

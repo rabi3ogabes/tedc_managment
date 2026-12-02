@@ -7,7 +7,8 @@ export type TrainerBrief = { id: string; name: string; role: string; photo: stri
 export type Person = { id: string; name: string; email: string | null }
 export type KitBrief = { id: string; code: string | null; title: string; version: number; status: string }
 export type Counts = { expected: number; present: number; late: number; absent: number; left: number; percent: number }
-export type PresentTrainee = { id: string; name: string; status: 'present' | 'late'; at: string | null; seat: string | null }
+export type Gender = 'male' | 'female' | null
+export type PresentTrainee = { id: string; name: string; gender?: Gender; status: 'present' | 'late'; at: string | null; seat: string | null }
 
 export type SessionBrief = {
   id: string; title: string | null; sequence: number | null; mode: string; state: SessionState; starts_at: string; ends_at: string; location: string | null
@@ -22,7 +23,7 @@ export type BoardRoom = {
   state: RoomState; focus_session_id: string | null; sessions: SessionBrief[]
 }
 
-export type Arrival = { id: string; name: string; status: 'present' | 'late'; at: string; session_id: string; room_id: string | null; room: string | null; program: string | null }
+export type Arrival = { id: string; name: string; gender?: Gender; status: 'present' | 'late'; at: string; session_id: string; room_id: string | null; room: string | null; program: string | null }
 
 export type Board = {
   date: string; is_today: boolean; now: string; timezone: string
@@ -30,7 +31,7 @@ export type Board = {
   rooms: BoardRoom[]; unplaced: SessionBrief[]; arrivals: Arrival[]; strip: { date: string; sessions: number }[]
 }
 
-export type RosterRow = { id: string; name: string; school: string | null; status: 'present' | 'late' | 'left' | 'excused' | 'expected' | 'absent'; check_in_at: string | null; check_out_at: string | null; method: string | null; seat: string | null }
+export type RosterRow = { id: string; name: string; school: string | null; gender?: Gender; status: 'present' | 'late' | 'left' | 'excused' | 'expected' | 'absent'; check_in_at: string | null; check_out_at: string | null; method: string | null; seat: string | null }
 
 export type Card = {
   session: { id: string; title: string | null; number: number | null; of: number; starts_at: string; ends_at: string; minutes: number; mode: string | null; state: SessionState; location: string | null; attendance_locked: boolean }
@@ -51,7 +52,7 @@ export type SceneRoom = {
   seating: SeatingLayout | null
   trainers: { id: string; name: string; here: boolean }[]
   supervisor: string | null
-  present: { id: string; name: string; late: boolean; seat: string | null }[]
+  present: { id: string; name: string; gender: Gender; late: boolean; seat: string | null }[]
 }
 
 export type SceneText = { trainer: string; supervisor: string; floor: (name: string) => string }

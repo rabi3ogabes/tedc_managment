@@ -15,6 +15,7 @@ use App\Models\TrainingGroup;
 use App\Models\TrainingKit;
 use App\Models\TrainingRoom;
 use App\Models\User;
+use App\Services\AttendanceService;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -124,6 +125,41 @@ class LiveTrainingTest extends TestCase
         $this->assertSame('قاعة A1', $data['arrivals'][0]['room']);
         $this->assertCount(7, $data['strip']);
         $this->assertSame(3, collect($data['strip'])->firstWhere('date', today()->toDateString())['sessions']);
+    }
+
+    public function test_a_trainee_marked_present_by_hand_is_seated_as_a_man_or_a_woman(): void
+    {
+        $this->travelTo(today()->setTime(10, 0));
+        $admin = $this->makeUser(Role::CENTER_ADMIN);
+        $room = $this->room('G1');
+        $program = $this->makeProgram(['code' => 'GEN-1']);
+        $group = $program->ensureGroup();
+        $live = $this->makeSession($program, now()->subMinutes(30), 2);
+        $live->update(['training_room_id' => $room->id, 'training_group_id' => $group->id]);
+        $man = $this->enrol($program, $group, 'أحمد علي');
+        $woman = $this->enrol($program, $group, 'مريم سالم');
+        $unknown = $this->enrol($program, $group, 'نور');
+        $absent = $this->enrol($program, $group, 'غائب');
+        $man->employee->update(['gender' => 'male']);
+        $woman->employee->update(['gender' => 'female']);
+        $unknown->employee->update(['gender' => null]);
+        $absent->employee->update(['gender' => 'female']);
+        // Marked on the attendance sheet by whoever runs the session, not scanned by the trainee.
+        foreach ([[$man, 'present'], [$woman, 'late'], [$unknown, 'present'], [$absent, 'absent']] as [$registration, $status]) {
+            app(AttendanceService::class)->mark($live, $registration, $status, $admin);
+        }
+
+        $box = $this->boardRoom($admin, 'G1');
+        $present = collect($box['sessions'][0]['present'])->keyBy('id');
+        $this->assertEqualsCanonicalizing([$man->id, $woman->id, $unknown->id], $present->keys()->all());
+        $this->assertSame(['male', 'present'], [$present[$man->id]['gender'], $present[$man->id]['status']]);
+        $this->assertSame(['female', 'late'], [$present[$woman->id]['gender'], $present[$woman->id]['status']]);
+        $this->assertNull($present[$unknown->id]['gender']);
+        $this->assertSame(3, $box['sessions'][0]['counts']['present']);
+
+        // The training card draws the same people, and knows who the absent one is too.
+        $roster = collect($this->getJson(self::URL."/sessions/{$live->id}")->assertOk()->json('data.roster'))->keyBy('id');
+        $this->assertSame(['male', 'female', null, 'female'], [$roster[$man->id]['gender'], $roster[$woman->id]['gender'], $roster[$unknown->id]['gender'], $roster[$absent->id]['gender']]);
     }
 
     public function test_another_day_is_shown_from_the_calendar_and_a_finished_day_keeps_who_attended(): void

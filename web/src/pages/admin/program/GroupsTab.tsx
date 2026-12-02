@@ -51,14 +51,13 @@ const blank = { start_date: '', end_date: '', capacity: 25, delivery_mode: 'in_p
 
 /** Program → Groups: every run of the program with its own dates, seats and status, and its people — the supervisor, the trainers and the trainees, whichever screen put them there. */
 export default function GroupsTab({ program }: { program: Program }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { can } = useAuth()
   const list = useGet<{ data: Group[] }>(`/admin/programs/${program.id}/groups`, undefined, { staleTime: 0 })
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState(blank)
   const [busy, setBusy] = useState(false)
   const [statusFor, setStatusFor] = useState<Group | null>(null)
-  const [proposeFor, setProposeFor] = useState<Group | null>(null)
   const [decideFor, setDecideFor] = useState<GroupTrainer | null>(null)
   const [addFor, setAddFor] = useState<Group | null>(null)
   const qc = useQueryClient()
@@ -98,7 +97,7 @@ export default function GroupsTab({ program }: { program: Program }) {
             <span>{fmt.date(g.start_date)} – {fmt.date(g.end_date)}</span><span>{fmt.number(g.seats_taken)} / {fmt.number(g.capacity)} {t('groups.seats')}</span><span>{fmt.number(g.sessions_count ?? 0)} {t('groups.sessions')}</span><span>{t(`groups.modes.${g.delivery_mode}`)}</span>
             {g.status_reason && <span className="text-slate-500">{g.status_reason}</span>}
           </div>
-          <GroupPeople group={g} manage={manage} canAdd={canAdd} onPropose={() => setProposeFor(g)} onDecide={setDecideFor} onAdd={() => setAddFor(g)} />
+          <GroupPeople group={g} programId={program.id} several={list.data.data.length > 1} manage={manage} canAdd={canAdd} onDecide={setDecideFor} onAdd={() => setAddFor(g)} onChanged={refreshAll} />
           {manage && (
             <div className="flex flex-wrap gap-2">
               {g.allowed_transitions.length > 0 && can('groups.status') && <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setStatusFor(g)}>{t('groups.changeStatus')}</Button>}
@@ -134,40 +133,8 @@ export default function GroupsTab({ program }: { program: Program }) {
 
       <AddTraineesModal group={addFor} onClose={() => setAddFor(null)} onDone={refreshAll} />
       <StatusDialog group={statusFor} onClose={() => setStatusFor(null)} onDone={() => void list.refetch()} />
-      <ProposeDialog group={proposeFor} locale={i18n.language} onClose={() => setProposeFor(null)} onDone={() => void list.refetch()} />
       <DecideDialog assignment={decideFor} onClose={() => setDecideFor(null)} onDone={() => void list.refetch()} />
     </div>
-  )
-}
-
-function ProposeDialog({ group, onClose, onDone }: { group: Group | null; locale: string; onClose: () => void; onDone: () => void }) {
-  const { t } = useTranslation()
-  const [q, setQ] = useState('')
-  const [trainerId, setTrainerId] = useState('')
-  const [role, setRole] = useState('lead')
-  const [hours, setHours] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const found = useGet<{ data: { id: string; name: string }[] }>(group ? '/admin/trainers' : null, { q, per_page: 15, status: 'active' }, { staleTime: 30_000 })
-  useEffect(() => { if (group) { setQ(''); setTrainerId(''); setRole('lead'); setHours(0) } }, [group])
-  if (!group) return null
-  const go = async () => {
-    setBusy(true)
-    try { await api.post(`/admin/groups/${group.id}/trainers`, { trainer_id: trainerId, role, hours }); toast(t('groups.trainers.proposedOk')); onClose(); onDone() } catch (e) { toast(errorMessage(e), 'error') } finally { setBusy(false) }
-  }
-  return (
-    <Modal open onClose={onClose} title={`${t('groups.trainers.propose')} — ${group.code}`}>
-      <div className="space-y-4">
-        <Field label={t('groups.trainers.pickTrainer')}>
-          <input className="input mb-2" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('groups.kit.search')} />
-          <select className="input" size={6} value={trainerId} onChange={(e) => setTrainerId(e.target.value)}>{found.data?.data.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label={t('groups.trainers.role')}><select className="input" value={role} onChange={(e) => setRole(e.target.value)}><option value="lead">{t('groups.trainers.lead')}</option><option value="assistant">{t('groups.trainers.assistant')}</option></select></Field>
-          <Field label={t('groups.trainers.hours')}><input type="number" min={0} className="input" value={hours} onChange={(e) => setHours(Number(e.target.value))} /></Field>
-        </div>
-        <div className="flex gap-2"><Button variant="gold" loading={busy} disabled={!trainerId} onClick={() => void go()}>{t('groups.trainers.propose')}</Button><Button variant="outline" onClick={onClose}>{t('groups.cancel')}</Button></div>
-      </div>
-    </Modal>
   )
 }
 

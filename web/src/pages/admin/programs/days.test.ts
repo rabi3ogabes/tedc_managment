@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { daysBetween, nearestLit, neighbour, readTypedDate, relativeDay, shiftIso, type DayCell, type DayWindow } from './days.ts'
+import { dayOnShow, daysBetween, nearestLit, neighbour, readTypedDate, relativeDay, shiftIso, type DayCell, type DayWindow } from './days.ts'
 
 const TODAY = '2026-11-16'
 const cell = (date: string, programs = 0, off = false): DayCell => ({ date, weekday: new Date(`${date}T00:00:00Z`).getUTCDay(), programs, sessions: programs, off, kind: off ? 'weekend' : 'workday', title: null })
@@ -77,5 +77,19 @@ describe('programmes by day: moving along the row', () => {
     assert.equal(daysBetween('2026-11-16', '2026-11-10'), -6)
     assert.equal(shiftIso('2026-11-30', 1), '2026-12-01')
     assert.equal(shiftIso('2027-01-01', -1), '2026-12-31')
+  })
+})
+
+describe('the day the list opens on', () => {
+  it('opens on today, and keeps a day or every date chosen by hand', () => {
+    assert.deepEqual(dayOnShow(null, '2026-12-02', false), { on: '2026-12-02', chosen: false })
+    assert.deepEqual(dayOnShow('2026-11-16', '2026-12-02', false), { on: '2026-11-16', chosen: true })
+    assert.deepEqual(dayOnShow('all', '2026-12-02', false), { on: null, chosen: true })
+    assert.deepEqual(dayOnShow('nonsense', '2026-12-02', false), { on: '2026-12-02', chosen: false })
+  })
+
+  it('looks for a name on every date unless a day was chosen by hand', () => {
+    assert.deepEqual(dayOnShow(null, '2026-12-02', true), { on: null, chosen: false })
+    assert.deepEqual(dayOnShow('2026-11-16', '2026-12-02', true), { on: '2026-11-16', chosen: true })
   })
 })

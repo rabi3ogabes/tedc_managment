@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth'
 import { fmt } from '@/lib/format'
 import { StateChip } from './StateChip'
 import { trainedText } from './text'
+import { FigureDefs, TraineeFigure } from './TraineeFigure'
 import type { BoardRoom, Card as CardData, Counts, RosterRow, SessionBrief, TrainerBrief } from './types'
 
 function Section({ icon, title, children, aside }: { icon: ReactNode; title: string; children: ReactNode; aside?: ReactNode }) {
@@ -89,6 +90,7 @@ function Roster({ rows }: { rows: RosterRow[] }) {
   if (rows.length === 0) return <p className="text-sm text-slate-500">{t('liveT.card.noRoster')}</p>
   return (
     <div>
+      <FigureDefs />
       {rows.length > 8 && (
         <label className="relative mb-3 block">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -99,6 +101,7 @@ function Roster({ rows }: { rows: RosterRow[] }) {
         <ul className="divide-y divide-navy-100/60">
           {shown.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-2">
+              <span className={clsx('shrink-0 transition-opacity', r.status === 'present' || r.status === 'late' ? '' : 'opacity-30 grayscale')}><TraineeFigure gender={r.gender} late={r.status === 'late'} size={24} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-ink">{r.name}</p>
                 {r.school && <p className="truncate text-[11px] text-slate-500">{r.school}</p>}
