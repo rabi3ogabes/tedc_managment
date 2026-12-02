@@ -39,6 +39,7 @@ use App\Services\Channels\NotificationChannels;
 use App\Services\Content\CaliperService;
 use App\Services\Content\XapiService;
 use App\Services\Lti\LtiToolHooks;
+use App\Services\Notifications\ApprovalNotices;
 use App\Support\ActiveRole;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -58,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
         // One instance per request: it remembers the channels the administrator picked for the task in progress.
         $this->app->singleton(NotificationChannels::class);
         $this->app->singleton(ChannelSettings::class);
+        // One instance per request: it remembers the groups whose supervisor is told when the request ends.
+        $this->app->singleton(ApprovalNotices::class);
     }
 
     public function boot(): void

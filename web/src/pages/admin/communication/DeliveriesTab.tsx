@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { keepPreviousData } from '@tanstack/react-query'
 import { FileSpreadsheet, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,12 +24,12 @@ function Donut({ counts, total }: { counts: Record<string, number>; total: numbe
 }
 
 /** Who got what, by which channel, and what happened — filter, drill down by campaign, export to Excel or PDF. */
-export default function DeliveriesTab({ initial }: { initial?: { channel?: string; status?: string; campaign_id?: string } }) {
+export default function DeliveriesTab({ initial, live }: { initial?: { channel?: string; status?: string; campaign_id?: string; program_id?: string }; live?: boolean }) {
   const { t, i18n } = useTranslation()
-  const [f, setF] = useState({ channel: initial?.channel ?? '', status: initial?.status ?? '', from: '', to: '', q: '', campaign_id: initial?.campaign_id ?? '' })
+  const [f, setF] = useState({ channel: initial?.channel ?? '', status: initial?.status ?? '', from: '', to: '', q: '', campaign_id: initial?.campaign_id ?? '', program_id: initial?.program_id ?? '' })
   const [page, setPage] = useState(1)
   const params = { ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)), page, per_page: 25 }
-  const { data, isLoading } = useGet<{ data: { data: any[]; last_page: number }; summary: { total: number; by_status: Record<string, number> } }>('/admin/notifications/deliveries', params, { staleTime: 0 })
+  const { data, isLoading } = useGet<{ data: { data: any[]; last_page: number }; summary: { total: number; by_status: Record<string, number> } }>('/admin/notifications/deliveries', params, { staleTime: 0, placeholderData: keepPreviousData, refetchInterval: live ? 10_000 : false })
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString()
   const set = (patch: Partial<typeof f>) => { setF({ ...f, ...patch }); setPage(1) }
   const sum = data?.summary

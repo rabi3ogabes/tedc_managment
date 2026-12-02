@@ -1,8 +1,5 @@
 import clsx from 'clsx'
-import {
-  Award, BellRing, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardList, ExternalLink, FileJson, KeyRound, Lightbulb, Loader2, Megaphone,
-  Search, Send, ShieldCheck, Smartphone, Sparkles, Trash2, TrendingUp, UploadCloud, XCircle,
-} from 'lucide-react'
+import { Award, BellRing, BookMarked, BookOpenCheck, CalendarClock, CheckCircle2, ClipboardList, ExternalLink, FileJson, GraduationCap, KeyRound, Lightbulb, Loader2, Megaphone, Search, Send, ShieldCheck, Smartphone, Sparkles, Trash2, TrendingUp, UploadCloud, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Button, Card, Field, PageHeader, Spinner } from '@/components/ui'
@@ -27,7 +24,7 @@ type Log = { id: string; type: string; title: string; recipients: number; device
 type Payload = { settings: Settings; categories: string[]; stats: { devices: number; users: number; by_platform: Record<string, number>; delivered_7d: number; failed_7d: number }; logs: Log[] }
 
 const CATEGORY_ICONS: Record<string, typeof BellRing> = {
-  registration: ClipboardList, session: CalendarClock, task: BookOpenCheck, certificate: Award, impact: TrendingUp, announcement: Megaphone, training_need: Lightbulb,
+  registration: ClipboardList, program: BookMarked, trainer: GraduationCap, session: CalendarClock, task: BookOpenCheck, certificate: Award, impact: TrendingUp, announcement: Megaphone, training_need: Lightbulb,
 }
 
 /** Settings → Notifications: Firebase Cloud Messaging for the mobile app, fully managed from the dashboard. */

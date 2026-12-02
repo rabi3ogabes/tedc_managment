@@ -24,7 +24,7 @@ class PushSettings
     private const CACHE = 'site.push';
 
     /** Notification categories (the prefix of the notification type) that can be pushed. */
-    public const CATEGORIES = ['registration', 'session', 'task', 'certificate', 'impact', 'announcement', 'training_need'];
+    public const CATEGORIES = ['registration', 'program', 'trainer', 'session', 'task', 'certificate', 'impact', 'announcement', 'training_need'];
 
     public static function defaults(): array
     {

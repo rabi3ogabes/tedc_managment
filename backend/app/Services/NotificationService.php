@@ -58,7 +58,7 @@ class NotificationService
 
         $mine = $plan[$userId];
         if (in_array('push', $mine['channels'], true) && ! isset($mine['defer']['push'])) {
-            $this->push->dispatch([$userId], $type, $title, $body, $data + ['notification_id' => $notification->id], force: $force);
+            $this->push->dispatch([$userId], $type, $title, $body, $data + ['notification_id' => $notification->id], force: $force, notificationIds: [$userId => $notification->id]);
         }
         $this->channels->enqueue([$userId => $notification->id], $type, $channels, $plan, $campaignId);
 
@@ -118,7 +118,8 @@ class NotificationService
         if (in_array('push', $channels, true)) {
             $pushIds = $userIds->filter(fn ($id) => in_array('push', $plan[$id]['channels'] ?? [], true) && ! isset($plan[$id]['defer']['push']))->values();
             if ($pushIds->isNotEmpty()) {
-                $this->push->dispatch($pushIds, $type, $title, $body, $data, force: $force);
+                // Each person's push is written beside their notification: sent, or why not.
+                $this->push->dispatch($pushIds, $type, $title, $body, $data, force: $force, notificationIds: Arr::only($created, $pushIds->all()));
             }
         }
         $this->channels->enqueue($created, $type, $channels, $plan, $campaignId);
