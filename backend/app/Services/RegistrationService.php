@@ -14,6 +14,7 @@ use App\Models\TrainingGroup;
 use App\Models\User;
 use App\Models\WaitingList;
 use App\Services\Eligibility\EligibilityEngine;
+use App\Services\Notifications\ApprovalNotices;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -359,7 +360,7 @@ class RegistrationService
 
         // A program assigned to a trainee (by the center, a school or a bulk import) has its own switchable action.
         $assigned = $registration->status === Registration::STATUS_APPROVED && $registration->source !== Registration::SOURCE_SELF;
-        $this->notifications->send(
+        $sent = $this->notifications->send(
             $registration->employee->user_id,
             $assigned ? 'program.assigned' : 'registration.'.$registration->status,
             $assigned ? ['ar' => 'تم إسنادك إلى برنامج تدريبي', 'en' => 'You have been assigned to a program'] : ['ar' => 'تحديث حالة التسجيل', 'en' => 'Registration update'],
@@ -369,6 +370,10 @@ class RegistrationService
             ],
             ['registration_id' => $registration->id, 'program_id' => $program->id],
         );
+        // An approved place is written down with what was sent, and the group's supervisor is told in turn (ApprovalNotices).
+        if ($registration->status === Registration::STATUS_APPROVED) {
+            app(ApprovalNotices::class)->trainee($registration, $sent);
+        }
 
         // The first stage: the direct manager is asked to decide.
         if ($registration->status === Registration::STATUS_PENDING_MANAGER && $registration->manager_id) {

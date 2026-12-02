@@ -90,12 +90,17 @@ class GroupPeopleChangesTest extends TestCase
         $people = $this->asUser($admin)->putJson("/api/v1/admin/groups/{$g1->id}/supervisor", ['user_id' => $supervisor->id])->assertOk()->json('data.people');
         $this->assertSame([$supervisor->id, 'group'], [$people['supervisor']['id'], $people['supervisor']['via']]);
         $this->assertSame($supervisor->id, $g1->fresh()->supervisor_id);
-        $this->assertSame(1, AppNotification::where('user_id', $supervisor->id)->where('type', 'group.supervisor_assigned')->count());
+        $this->assertSame(1, AppNotification::where('user_id', $supervisor->id)->where('type', 'program.supervisor_assigned')->count());
         $this->assertSame(1, AuditLog::where('action', 'group_supervisor_set')->where('auditable_id', $g1->id)->count());
+
+        // Saving the programme (its dates, its seats, its status) leaves the group's own supervisor where they are.
+        $program->update(['capacity' => 12, 'end_date' => today()->addDays(25)]);
+        $program->update(['status' => Program::STATUS_REGISTRATION_OPEN]);
+        $this->assertSame($supervisor->id, $g1->fresh()->supervisor_id);
 
         // The same person again changes nothing and tells nobody twice.
         $this->putJson("/api/v1/admin/groups/{$g1->id}/supervisor", ['user_id' => $supervisor->id])->assertOk();
-        $this->assertSame(1, AppNotification::where('user_id', $supervisor->id)->where('type', 'group.supervisor_assigned')->count());
+        $this->assertSame(1, AppNotification::where('user_id', $supervisor->id)->where('type', 'program.supervisor_assigned')->count());
 
         // Taken away: the programme's coordinator stands in again.
         $people = $this->putJson("/api/v1/admin/groups/{$g1->id}/supervisor", ['user_id' => null])->assertOk()->json('data.people');
@@ -119,7 +124,7 @@ class GroupPeopleChangesTest extends TestCase
         $supervisor = $this->makeUser(Role::SUPERVISOR);
         $this->asUser($admin)->putJson("/api/v1/admin/groups/{$g1->id}/supervisor", ['user_id' => $supervisor->id])->assertOk();
         $this->assertSame($supervisor->id, $g1->fresh()->supervisor_id);
-        $this->assertSame(0, AppNotification::where('user_id', $supervisor->id)->where('type', 'group.supervisor_assigned')->count());
+        $this->assertSame(0, AppNotification::where('user_id', $supervisor->id)->where('type', 'program.supervisor_assigned')->count());
     }
 
     public function test_a_trainer_is_taken_out_of_a_group_however_they_came_and_keeps_what_they_taught(): void

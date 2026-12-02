@@ -149,6 +149,8 @@ const en: Dictionary = {
           certificate: { title: 'Certificates', hint: 'A new certificate is ready to download' },
           impact: { title: 'Impact measurement', hint: '30/60/90-day surveys and supervisor evaluation requests' },
           announcement: { title: 'Announcements', hint: 'Communication center announcements' },
+          program: { title: 'Assignment to programmes', hint: 'A programme given to a trainee; the supervisor told that the trainer and the trainees were approved, or given a group' },
+          trainer: { title: 'Trainers', hint: 'A programme given to a trainer, a proposal for a group and its decision' },
           training_need: { title: 'Training needs', hint: 'Updates on training need requests' },
         },
       },

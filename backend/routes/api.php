@@ -1627,6 +1627,8 @@ Route::prefix('v1')->group(function () {
             Route::post('notifications/audience/preview', [ScheduledNotificationsController::class, 'previewAudience'])->middleware('permission:announcements.manage|announcements.publish|notifications.schedule');
             Route::middleware('permission:notifications.reports')->group(function () {
                 Route::get('notifications/deliveries', [NotificationDeliveriesController::class, 'index']);
+                // Who was told when a programme's people were approved, and who could not be.
+                Route::get('programs/{program}/approval-notices', [NotificationDeliveriesController::class, 'approvals']);
                 Route::get('notifications/deliveries/export', [NotificationDeliveriesController::class, 'export']);
             });
             Route::middleware('permission:cms.manage')->group(function () {

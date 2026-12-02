@@ -58,7 +58,7 @@ class NotificationService
 
         $mine = $plan[$userId];
         if (in_array('push', $mine['channels'], true) && ! isset($mine['defer']['push'])) {
-            $this->push->dispatch([$userId], $type, $title, $body, $data + ['notification_id' => $notification->id], force: $force);
+            $this->push->dispatch([$userId], $type, $title, $body, $data + ['notification_id' => $notification->id], force: $force, notificationIds: [$userId => $notification->id]);
         }
         $this->channels->enqueue([$userId => $notification->id], $type, $channels, $plan, $campaignId);
 

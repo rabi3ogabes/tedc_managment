@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\Trainer;
 use App\Models\TrainingGroup;
 use App\Models\User;
+use App\Services\Notifications\ApprovalNotices;
 use App\Services\NotificationService;
 use App\Support\ArabicSearch;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -90,10 +91,15 @@ class GroupPeopleChanges
 
         $program = $group->program;
         if ($supervisor && $supervisor->id !== $by->id && ! in_array($program->status, self::QUIET, true)) {
-            $this->notifications->send($supervisor, 'group.supervisor_assigned',
+            $this->notifications->send($supervisor, 'program.supervisor_assigned',
                 ['ar' => 'أُسندت إليك مجموعة للإشراف', 'en' => 'A group was given to you to supervise'],
                 ['ar' => "أنت مشرف «{$group->displayTitle('ar')}» من برنامج «{$program->title_ar}». تجدها في «برامجي».", 'en' => 'You supervise “'.$group->displayTitle('en').'” of “'.($program->title_en ?: $program->title_ar).'”. It is under My programmes.'],
                 ['program_id' => $program->id, 'group_id' => $group->id, 'route' => '/admin/my-programs']);
+        }
+
+        // Approvals that waited for a supervisor are reported to the one the group now has.
+        if ($supervisor) {
+            app(ApprovalNotices::class)->queue($group->id);
         }
 
         return $group->refresh();

@@ -9,6 +9,7 @@ use App\Models\Trainer;
 use App\Models\TrainerNotice;
 use App\Models\TrainingGroup;
 use App\Models\User;
+use App\Services\Notifications\ApprovalNotices;
 use App\Services\NotificationService;
 
 /**
@@ -46,7 +47,7 @@ class TrainerNotices
         }
 
         $n = 0;
-        $trainers = Trainer::whereIn('id', $pairs->pluck(0)->unique()->values())->whereNotNull('user_id')->get()->keyBy('id');
+        $trainers = Trainer::whereIn('id', $pairs->pluck(0)->unique()->values())->get()->keyBy('id');
         foreach ($pairs->unique(fn ($p) => $p[0].'|'.$p[1]) as [$trainerId, $groupId]) {
             $trainer = $trainers->get($trainerId);
             if ($trainer && $this->assigned($program, $trainer, $groupId ? $program->groups->firstWhere('id', $groupId) : null)) {
@@ -61,7 +62,14 @@ class TrainerNotices
     public function assigned(Program $program, Trainer $trainer, ?TrainingGroup $group = null): ?TrainerNotice
     {
         $user = $trainer->user_id ? User::where('status', 'active')->find($trainer->user_id) : null;
+        $log = app(ApprovalNotices::class);
         if (! $user) {
+            // Nobody to tell: the log keeps the trainer as one who could not be told, so the administrator sees it.
+            $target = $group ?? $program->groups->sortBy('sequence')->first();
+            if ($target && ! $log->knowsTrainer($target, $trainer)) {
+                $log->trainer($program, $target, $trainer, null);
+            }
+
             return null;
         }
         $notice = TrainerNotice::firstOrCreate(['user_id' => $user->id, 'program_id' => $program->id, 'scope_key' => (string) ($group?->id ?? ''), 'kind' => 'assigned'], ['trainer_id' => $trainer->id, 'group_id' => $group?->id]);
@@ -70,9 +78,10 @@ class TrainerNotices
         }
 
         $d = $this->details($program, $group);
-        $this->notifications->send($user, 'trainer.assigned', ['ar' => 'أُسند إليك برنامج تدريبي', 'en' => 'A programme was assigned to you'],
+        $sent = $this->notifications->send($user, 'trainer.assigned', ['ar' => 'أُسند إليك برنامج تدريبي', 'en' => 'A programme was assigned to you'],
             ['ar' => $d['text']['ar'], 'en' => $d['text']['en']],
             ['program_id' => $program->id, 'program_code' => $program->code, 'group_id' => $group?->id, 'notice_id' => $notice->id, 'route' => '/admin/teaching', 'detail_ar' => $d['text']['ar'], 'detail_en' => $d['text']['en']]);
+        $log->trainer($program, $group, $trainer, $sent);
 
         return $notice;
     }

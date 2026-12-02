@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\DeviceToken;
+use App\Models\NotificationDelivery;
 use App\Models\Role;
 use App\Models\SiteSetting;
 use App\Services\NotificationService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Firebase push notifications managed from Settings → Notifications. */
@@ -64,6 +66,35 @@ class PushNotificationsTest extends TestCase
         $this->assertStringNotContainsString('PRIVATE KEY', $response->getContent());
         $audit = AuditLog::where('auditable_type', (new SiteSetting)->getMorphClass())->latest()->first();
         $this->assertSame('[redacted]', $audit->new_values['value']['service_account'] ?? null);
+    }
+
+    public function test_each_persons_push_is_written_beside_the_notification_sent_or_why_not(): void
+    {
+        $this->configure();
+        $this->fakeGoogle();
+        $withPhone = $this->makeUser(Role::EMPLOYEE);
+        $noPhone = $this->makeUser(Role::EMPLOYEE);
+        DeviceToken::create(['user_id' => $withPhone->id, 'token' => 'token-of-a-phone', 'platform' => 'android', 'locale' => 'ar']);
+        $send = fn ($user, string $type) => app(NotificationService::class)->send($user, $type, ['ar' => 'عنوان', 'en' => 'Title'], ['ar' => 'نص', 'en' => 'Body'], ['program_id' => (string) Str::uuid()]);
+
+        // Being given a programme, as a trainee or as a trainer, rings the phone now: these kinds were not pushed before.
+        foreach (['program.assigned', 'trainer.assigned'] as $type) {
+            $sent = $send($withPhone, $type);
+            $row = NotificationDelivery::where('notification_id', $sent->id)->where('channel', 'push')->sole();
+            $this->assertSame(['sent', null, '1', $withPhone->id], [$row->status, $row->reason, $row->to, $row->user_id], $type);
+        }
+        Http::assertSent(fn ($request) => $request->url() === self::FCM && $request['message']['data']['type'] === 'trainer.assigned');
+
+        // Somebody who never signed in from the app: nothing is pushed, and the log says why.
+        $missed = $send($noPhone, 'program.assigned');
+        $row = NotificationDelivery::where('notification_id', $missed->id)->where('channel', 'push')->sole();
+        $this->assertSame(['skipped', 'no_device'], [$row->status, $row->reason]);
+
+        // A kind the administrator switched off for phones.
+        $this->asUser($this->makeUser(Role::CENTER_ADMIN))->putJson('/api/v1/admin/settings/push', ['categories' => ['program' => false]])->assertOk();
+        $off = $send($withPhone, 'program.assigned');
+        $row = NotificationDelivery::where('notification_id', $off->id)->where('channel', 'push')->sole();
+        $this->assertSame(['skipped', 'push_category_off'], [$row->status, $row->reason]);
     }
 
     public function test_invalid_service_account_is_rejected(): void
